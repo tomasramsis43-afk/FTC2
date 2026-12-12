@@ -1374,7 +1374,7 @@ async function startGDriveAuth() {
     client_id: config.clientId,
     redirect_uri: config.redirectUri,
     response_type: 'code',
-    scope: 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/gmail.send',
+    scope: 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/spreadsheets.readonly',
     access_type: 'offline',
     prompt: 'consent',
     state,
@@ -1841,53 +1841,157 @@ function sanitizeGsheetUrl(raw) {
   } catch (e) { return null; }
 }
 
-async function sendGsheetCsv(rawUrl, res) {
-  const csvUrl = sanitizeGsheetUrl(rawUrl);
-  if (!csvUrl) {
-    res.status(400).json({ error: 'رابط غير صالح — المطلوب رابط Google Sheets يبدأ بـ https://docs.google.com/spreadsheets/' });
-    return;
-  }
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 20000);
-  let r;
+// ★ مهم (سبب خطأ 404): إرسال توكن Google OAuth مع روابط "نشر على الويب" /pub يجعل جوجل
+// ترد 404 حتى لو كان الشيت عاماً ويعمل تماماً بدون التوكن (تم إثبات ذلك عملياً على الرابطين
+// المسجَّلين في البرنامج: بدون توكن 200، مع توكن 404). لذلك:
+//   - روابط /pub: نجلبها بلا توكن دائماً، والتوكن خطة بديلة فقط.
+//   - روابط export/gviz: نجرّب التوكن أولاً (مفيد للشيتات الخاصة المربوطة بالحساب) ثم بدونه.
+function isPublishedGsheetUrl(u) {
+  return /\/spreadsheets\/d\/e\/[^/]+\/pub(?:html)?(?:[?#]|$)/i.test(String(u || ''));
+}
+
+// سجل تشخيصي صغير لعمليات جلب الشيت (لا يحتوي أي بيانات عملاء — الروابط ورمز الحالة فقط)
+// حتى يسهل معرفة سبب أي فشل مستقبلاً بدون تخمين. يُقصَّر تلقائياً عند 512 كيلوبايت.
+function gsheetLog(line) {
   try {
-    r = await fetch(csvUrl, {
+    const file = path.join(app.getPath('userData'), 'gsheet-fetch.log');
+    try { if (fs.statSync(file).size > 512 * 1024) fs.writeFileSync(file, ''); } catch (e) {}
+    fs.appendFileSync(file, new Date().toISOString() + ' ' + line + '\n', 'utf8');
+  } catch (e) { /* السجل للتشخيص فقط — لا يجوز أن يعطّل الجلب */ }
+}
+
+async function fetchGsheetOnce(url, accessToken, useToken, timeoutMs) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs || 20000);
+  try {
+    return await fetch(url, {
       redirect: 'follow',
       signal: ctrl.signal,
       headers: {
         'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
         accept: 'text/csv,text/plain,*/*',
-        'accept-language': 'ar,en;q=0.8'
+        'accept-language': 'ar,en;q=0.8',
+        'cache-control': 'no-cache',
+        ...(useToken && accessToken ? { Authorization: 'Bearer ' + accessToken } : {})
       }
     });
-  } catch (e) {
+  } finally {
     clearTimeout(timer);
-    const msg = (e && e.name === 'AbortError') ? 'انتهت مهلة الاتصال بجوجل (20 ثانية)' : ((e && e.message) || String(e));
-    res.status(502).json({ error: 'تعذّر الوصول إلى جوجل: ' + msg });
-    return;
   }
-  clearTimeout(timer);
+}
 
-  const finalUrl = r.url || '';
-  const needsLogin = /accounts\.google\.com|ServiceLogin/i.test(finalUrl);
-  if (!r.ok || needsLogin) {
-    const hint = needsLogin
-      ? ' — الشيت غير متاح للقراءة العامة: من Google Sheets اختر ملف ← المشاركة ← نشر على الويب (أو اجعل الرابط متاحاً لأي شخص يملكه) ثم أعد المحاولة'
-      : '';
-    const status = r.ok ? 403 : (r.status >= 400 && r.status < 600 ? r.status : 502);
-    res.status(status).json({ error: 'تعذّر جلب الشيت من جوجل — HTTP ' + r.status + hint });
+async function sendGsheetCsv(rawUrl, res, accessToken) {
+  const csvUrl = sanitizeGsheetUrl(rawUrl);
+  if (!csvUrl) {
+    res.status(400).json({ error: 'رابط غير صالح — المطلوب رابط Google Sheets يبدأ بـ https://docs.google.com/spreadsheets/' });
     return;
   }
 
-  const ctype = String(r.headers.get('content-type') || '');
-  const text = await r.text();
-  if (/text\/html/i.test(ctype)) {
-    res.status(403).json({ error: 'أعادت جوجل صفحة HTML بدل ملف CSV — غالباً الشيت غير منشور أو غير مشترك: اختر "نشر على الويب" أو "أي شخص يملك الرابط" ثم أعد المحاولة' });
-    return;
+  // ترتيب المحاولات حسب نوع الرابط (انظر الملاحظة أعلى isPublishedGsheetUrl)
+  const candidates = [];
+  const addCandidate = (url, useToken, label) => {
+    if (!candidates.some(c => c.url === url && c.useToken === useToken)) candidates.push({ url, useToken, label });
+  };
+  if (isPublishedGsheetUrl(csvUrl)) {
+    addCandidate(csvUrl, false, 'pub-public');       // الصيغة الصحيحة والأسرع
+    if (accessToken) addCandidate(csvUrl, true, 'pub-token'); // احتياطي فقط
+  } else {
+    if (accessToken) addCandidate(csvUrl, true, 'export-token');
+    addCandidate(csvUrl, false, 'export-public');
+    // خطة أخيرة: نقطة gviz التي تعمل مع شيتات "أي شخص يملك الرابط" بصيغة CSV
+    const m = csvUrl.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
+    if (m) {
+      const gidM = /[?&]gid=(\d+)/.exec(csvUrl);
+      const gviz = 'https://docs.google.com/spreadsheets/d/' + m[1] + '/gviz/tq?tqx=out:csv' + (gidM ? ('&gid=' + gidM[1]) : '');
+      if (accessToken) addCandidate(gviz, true, 'gviz-token');
+      addCandidate(gviz, false, 'gviz-public');
+    }
   }
-  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-store');
-  res.send(text);
+
+  let lastStatus = 0;
+  let lastErr = '';
+  let lastNeedsLogin = false;
+
+  for (const cand of candidates) {
+    let r = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        r = await fetchGsheetOnce(cand.url, accessToken, cand.useToken, 20000);
+        const retriable = (r.status === 429 || r.status === 408 || r.status >= 500);
+        if (retriable && attempt < 2) {
+          lastErr = 'HTTP ' + r.status;
+          r = null;
+          await new Promise(s => setTimeout(s, 800 * (attempt + 1)));
+          continue;
+        }
+        break;
+      } catch (e) {
+        lastErr = (e && e.name === 'AbortError') ? 'انتهت مهلة الاتصال بجوجل (20 ثانية)' : ((e && e.message) || String(e));
+        if (attempt < 2) {
+          await new Promise(s => setTimeout(s, 800 * (attempt + 1)));
+          continue;
+        }
+        r = null;
+      }
+    }
+    if (!r) {
+      gsheetLog('network-fail ' + cand.label + ' url=' + cand.url + ' err=' + lastErr);
+      lastStatus = 0;
+      continue;
+    }
+    const finalUrl = r.url || '';
+    const needsLogin = /accounts\.google\.com|ServiceLogin/i.test(finalUrl);
+    const ctype = String(r.headers.get('content-type') || '');
+    const looksHtml = /text\/html/i.test(ctype);
+    gsheetLog('try ' + cand.label + ' token=' + (cand.useToken ? 'yes' : 'no') + ' status=' + r.status +
+      ' ctype=' + ctype + ' url=' + cand.url + ' final=' + String(finalUrl).slice(0, 160));
+    if (r.ok && !needsLogin && !looksHtml) {
+      const text = await r.text();
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(text);
+      return;
+    }
+    lastStatus = r.status || 0;
+    lastNeedsLogin = needsLogin;
+    if (needsLogin) lastErr = 'يتطلب تسجيل دخول جوجل';
+    else if (looksHtml) lastErr = 'أعادت جوجل صفحة HTML بدل CSV';
+  }
+
+  // فشلت كل المحاولات — رسالة واضحة تحدد السبب المحتمل
+  let hint = '';
+  if (lastNeedsLogin) hint = ' — الشيت غير متاح للقراءة: من Google Sheets اختر ملف ← المشاركة ← نشر على الويب (أو اجعل الرابط متاحاً لأي شخص يملكه) ثم أعد المحاولة';
+  else if (lastStatus === 404) hint = ' — تأكد أن الشيت منشور على الويب (ملف ← مشاركة ← نشر على الويب) وأن الرابط صحيح، أو اربط حساب جوجل المالك للشيت';
+  else if (lastStatus === 401 || lastStatus === 403) hint = ' — الشيت غير متاح لهذا الحساب: انشره على الويب أو اربط حساب جوجل المالك له';
+  else if (lastStatus === 429) hint = ' — جوجل رفض الطلبات مؤقتاً (تقييد معدل)؛ انتظر دقيقة ثم أعد المحاولة';
+  else if (!lastStatus && lastErr) hint = ' — ' + lastErr;
+
+  const idMatch = csvUrl.match(/\/spreadsheets\/d\/(?:e\/)?([^/?#]+)/);
+  const shownId = idMatch ? idMatch[1] : '';
+  const status = (lastStatus >= 400 && lastStatus < 600) ? lastStatus : 502;
+  res.status(status).json({
+    error: 'تعذّر جلب الشيت من جوجل' + (lastStatus ? ' — HTTP ' + lastStatus : '') + hint +
+      (shownId ? ' (معرّف الشيت: ' + shownId.slice(0, 16) + '…)' : '')
+  });
+}
+
+// سجل إشعارات اعتماد الشيت (يُحفظ في الذاكرة خلال الجلسة)
+const gsheetApproveLog = [];
+
+async function handleGsheetApproveNotify(body) {
+  const clientId = String(body && body.clientId || '').trim();
+  const sheetName = String(body && body.sheetName || '').trim();
+  if (!clientId) throw new Error('معرف العميل مطلوب');
+  const entry = {
+    id: 'gsn-' + Date.now() + '-' + Math.floor(Math.random() * 10000),
+    clientId,
+    sheetName,
+    notifiedAt: Date.now(),
+    source: 'gsheet-workflow'
+  };
+  gsheetApproveLog.push(entry);
+  if (gsheetApproveLog.length > 1000) gsheetApproveLog.splice(0, gsheetApproveLog.length - 1000);
+  return { notified: true, entryId: entry.id };
 }
 
 // ------------------------------------------------------------------
@@ -2077,13 +2181,29 @@ function startLocalServer() {
     registerGDriveRoutes(srv);
 
     // ---- جلب شيتات جوجل (بروكسي يتجاوز CORS) ----
-    srv.get('/gsheet-csv', (req, res) => {
+    srv.get('/gsheet-csv', async (req, res) => {
       if (req.method === 'OPTIONS') { res.status(204).end(); return; }
-      sendGsheetCsv(req.query.url, res).catch(e => {
+      let accessToken = null;
+      try {
+        accessToken = await getValidAccessToken();
+      } catch (e) {
+        // لا يوجد حساب جوجل مربوط — الجلب عام (يعمل مع الشيتات المنشورة للعامة فقط)
+      }
+      sendGsheetCsv(req.query.url, res, accessToken).catch(e => {
         if (!res.headersSent) res.status(502).json({ error: 'تعذّر جلب الشيت: ' + ((e && e.message) || e) });
       });
     });
-    srv.post('/gsheet-approve-notify', noInternet('مزامنة اعتماد العميل مع Google Sheets غير متاحة بدون إنترنت — ' + OFFLINE_STUB_MSG));
+    // إشعار اعتماد العميل مع شيت جوجل (Best-effort — لا يعيق الاعتماد المحلي)
+    srv.use('/gsheet-approve-notify', express.json({ limit: '1mb' }));
+    srv.post('/gsheet-approve-notify', async (req, res) => {
+      if (req.method === 'OPTIONS') { res.status(204).end(); return; }
+      try {
+        const result = await handleGsheetApproveNotify(req.body || {});
+        res.status(200).json({ ok: true, ...result });
+      } catch (e) {
+        if (!res.headersSent) res.status(400).json({ ok: false, error: (e && e.message) || String(e) });
+      }
+    });
     srv.post('/arkkan-scrape', noInternet('سحب البيانات من منصة أركان غير متاح بدون إنترنت — ' + OFFLINE_STUB_MSG));
     srv.use('/arkkan', noInternet('الاتصال بمنصة أركان غير متاح بدون إنترنت'));
 

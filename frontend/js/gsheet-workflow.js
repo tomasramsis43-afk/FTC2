@@ -61,8 +61,13 @@
   }
 
   function makeSheetId(sheetUrl){
-    var m = String(sheetUrl||'').match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
-    return m ? m[1] : sheetUrl||'unknown';
+    var s = String(sheetUrl||'');
+    var pub = s.match(/\/spreadsheets\/d\/e\/([a-zA-Z0-9_-]+)/);
+    if(pub) return 'pub_' + pub[1];
+    var legacy = s.match(/[?&]key=([a-zA-Z0-9_-]+)/);
+    if(legacy) return legacy[1];
+    var m = s.match(/\/spreadsheets\/(?:u\/\d+\/)?d\/([a-zA-Z0-9_-]+)/) || s.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+    return m ? m[1] : (s || 'unknown');
   }
 
   function makeWorkflowId(){
@@ -165,11 +170,11 @@
       return 'https://docs.google.com/spreadsheets/d/e/'+pubMatch[1]+'/pub?output=csv'+(gid?('&gid='+gid+'&single=true'):'');
     }
     // يجب أن يحتوي على معرّف spreadsheet
-    var m = url.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/) || url.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+    var m = url.match(/\/spreadsheets\/(?:u\/\d+\/)?d\/([a-zA-Z0-9_-]+)/) || url.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
     if(!m) return null;
     var docId = m[1];
     // دائماً نبني رابط export?format=csv من الـ docId (يعمل مهما كان نمط الرابط الأصلي)
-    return 'https://docs.google.com/spreadsheets/d/'+docId+'/export?format=csv'+(gid?('&gid='+gid):'');
+    return 'https://docs.google.com/spreadsheets/d/'+docId+'/export?format=csv'+(gid?('&gid='+gid+'&single=true'):'');
   }
 
   function cleanPrice(v){
@@ -178,11 +183,38 @@
     return m ? Number(m[0]) : 0;
   }
 
+  function _isoFromParts(y, mo, d){
+    if(!(mo >= 1 && mo <= 12) || !(d >= 1 && d <= 31)) return '';
+    var dt = new Date(Date.UTC(y, mo - 1, d));
+    if(dt.getUTCFullYear() !== y || dt.getUTCMonth() !== (mo - 1) || dt.getUTCDate() !== d) return '';
+    return String(y) + '-' + String(mo).padStart(2,'0') + '-' + String(d).padStart(2,'0');
+  }
+
   function toIsoDate(v){
-    v = String(v||'').trim();
-    if(/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
-    var m = v.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
-    if(m) return m[3]+'-'+m[1].padStart(2,'0')+'-'+m[2].padStart(2,'0');
+    var s = String(v||'').trim();
+    if(!s) return '';
+    if(/[\u0660-\u0669\u06F0-\u06F9]/.test(s)){
+      s = s.replace(/[\u0660-\u0669]/g, function(c){ return String.fromCharCode(c.charCodeAt(0) - 0x0660 + 48); })
+           .replace(/[\u06F0-\u06F9]/g, function(c){ return String.fromCharCode(c.charCodeAt(0) - 0x06F0 + 48); });
+    }
+    s = s.replace(/\s+\d{1,2}:\d{2}(:\d{2})?\s*$/, '');
+    var m = s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})$/);
+    if(m){
+      var y = Number(m[1]), a = Number(m[2]), b = Number(m[3]);
+      var mo = a, d = b;
+      if(mo > 12 && d <= 12){ mo = b; d = a; }
+      return _isoFromParts(y, mo, d);
+    }
+    m = s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})$/);
+    if(m){
+      var y2 = Number(m[3]); if(y2 < 100) y2 += 2000;
+      var f = Number(m[1]), g = Number(m[2]);
+      var mo2, d2;
+      if(f > 12 && g <= 12){ d2 = f; mo2 = g; }
+      else if(g > 12 && f <= 12){ mo2 = f; d2 = g; }
+      else { d2 = f; mo2 = g; }
+      return _isoFromParts(y2, mo2, d2);
+    }
     return '';
   }
 
@@ -197,12 +229,13 @@
   /* ===================== CSV Fetch ===================== */
 
   var _fetchingSheets = {};
+  var _csvCache = {};
 
-  async function fetchSheetCsv(url){
+  async function fetchSheetCsv(url, maxAgeMs){
     var csvUrl = toCsvUrl(url);
     if(!csvUrl) throw new Error('رابط غير صالح: يجب أن يكون رابط Google Docs Spreadsheet');
-    // نمرر الطلب عبر بروكسي على نفس الأصل (يعمل من السيرفر/المتصفح وElectron)
-    // لأن الجلب المباشر إلى docs.google.com يُحجب بـ CORS من المتصفح.
+    var cached = _csvCache[csvUrl];
+    if(cached && maxAgeMs && (Date.now() - cached.at) < maxAgeMs) return cached.csv;
     var headers = { 'cache-control': 'no-store' };
     if (window.SERVER_AUTH_TOKEN) headers['Authorization'] = 'Bearer ' + window.SERVER_AUTH_TOKEN;
     var res = await fetch('/gsheet-csv?url=' + encodeURIComponent(csvUrl), { cache:'no-store', headers: headers });
@@ -211,27 +244,40 @@
       try { body = await res.text(); } catch(e){}
       throw new Error('فشل جلب الشيت — HTTP '+res.status+(body ? ' — '+body : ''));
     }
-    return await res.text();
+    var text = await res.text();
+    _csvCache[csvUrl] = { at: Date.now(), csv: text };
+    return text;
   }
 
   /* ===================== Row Parsing ===================== */
 
-  function parseSheetRows(csv){
+  function parseSheetRows(csv, stats){
     var rawLines = parseCsvRows(csv);
+    if(stats){ stats.rows = 0; stats.emptyRows = 0; stats.missingId = 0; stats.missingName = 0; stats.missingPaid = 0; stats.badDate = 0; stats.duplicateIds = 0; }
     if(!rawLines.length) return [];
     var header = parseCsvLine(rawLines[0]).map(normHeader);
     var colMap = {id:-1,name:-1,phone:-1,nationality:-1,courseType:-1,paid:-1,channel:-1,date:-1,bag:-1};
     header.forEach(function(h,i){ if(h in colMap && colMap[h]===-1) colMap[h]=i; });
     var val=function(r,key){ return (colMap[key]>=0 && colMap[key]<r.length) ? r[colMap[key]] : ''; };
     var rows=[];
+    var seenIds = {};
     for(var i=1;i<rawLines.length;i++){
       var r = parseCsvLine(rawLines[i]);
-      var clientId = sanitizeText(String(val(r,'id')).trim());
-      if(!clientId) continue; // رقم الهوية مطلوب — الصف يُتجاهل لو فاضي
+      if(stats) stats.rows++;
+      var meaningful = ['name','id','paid','phone','date'].some(function(k){
+        return String(val(r,k)||'').trim() !== '';
+      });
+      if(!meaningful){ if(stats) stats.emptyRows++; continue; }
+      var clientId = sanitizeText(String(val(r,'id')).trim().replace(/^['\u200e\u200f\s]+/,'').replace(/[\s\u200e\u200f]/g,''));
+      if(!clientId){ if(stats) stats.missingId++; continue; }
       var name = sanitizeText(String(val(r,'name')).trim());
-      if(!name) continue;
+      if(!name){ if(stats) stats.missingName++; continue; }
       var paidRaw = String(val(r,'paid')||'').trim();
-      if(!paidRaw) continue; // المدفوع مطلوب — الصف يُتجاهل لو خانة المدفوع فاضية
+      if(!paidRaw){ if(stats) stats.missingPaid++; continue; }
+      if(seenIds[clientId]){ if(stats) stats.duplicateIds++; continue; }
+      seenIds[clientId] = true;
+      var isoDate = toIsoDate(val(r,'date'));
+      if(!isoDate && String(val(r,'date')||'').trim() && stats) stats.badDate++;
       rows.push({
         clientId: clientId,
         name: name,
@@ -241,7 +287,7 @@
         paid: cleanPrice(paidRaw),
         channel: sanitizeText(val(r,'channel').trim()),
         bag: cleanPrice(val(r,'bag')),
-        date: toIsoDate(val(r,'date'))
+        date: isoDate
       });
     }
     return rows;
@@ -369,63 +415,76 @@
 
   /* ===================== Single Sheet Fetch ===================== */
 
-  async function fetchOneSheet(sheet){
-    var csv = await fetchSheetCsv(sheet.url);
-    var rows = parseSheetRows(csv);
-    var sheetId = makeSheetId(sheet.url);
-    var w = wfData();
-    var added = 0;
-    var known = knownClientIds();
-    for(var i=0;i<rows.length;i++){
-      var row = rows[i];
-      var sourceRowKey = makeSourceRowKey(sheetId, row.clientId);
-      var existing = w.pending.find(function(p){
-        return p.sourceRowKey === sourceRowKey && p.status !== 'FAILED';
-      });
-      if(existing) continue;
-      var existingRejected = w.rejected.find(function(p){
-        return p.sourceRowKey === sourceRowKey;
-      });
-      if(existingRejected) continue;
-      if(known.has(row.clientId)) continue;
-      var workflowItem = {
-        id: safeUid(),
-        workflowId: makeWorkflowId(),
-        sheetName: sheet.name,
-        sheetUrl: sheet.url,
-        sourceSheetId: sheetId,
-        sourceRowKey: sourceRowKey,
-        sourceProvider: 'google_sheets',
-        fetchedAt: Date.now(),
-        status: 'PENDING',
-        clientId: row.clientId,
-        name: row.name,
-        phone: row.phone,
-        nationality: row.nationality,
-        courseType: row.courseType,
-        paid: row.paid,
-        channel: row.channel,
-        bag: row.bag,
-        date: row.date,
-        processedAt: null,
-        processedBy: null,
-        rejectionReason: null,
-        errorMessage: null,
-        idempotencyKey: null,
-        version: 1
-      };
-      w.pending.push(workflowItem);
-      known.add(row.clientId);
-      added++;
+  var _sheetStatus = {};
+
+  async function fetchOneSheet(sheet, force){
+    if(_fetchingSheets[sheet.name]) return {added:0, total:0, sheet:sheet.name, duplicated:true};
+    _fetchingSheets[sheet.name] = true;
+    var stats = {};
+    try {
+      var csv = await fetchSheetCsv(sheet.url, force ? 0 : 25000);
+      var rows = parseSheetRows(csv, stats);
+      var sheetId = makeSheetId(sheet.url);
+      var w = wfData();
+      var added = 0;
+      var known = knownClientIds();
+      for(var i=0;i<rows.length;i++){
+        var row = rows[i];
+        var sourceRowKey = makeSourceRowKey(sheetId, row.clientId);
+        var existing = w.pending.find(function(p){
+          return p.sourceRowKey === sourceRowKey && p.status !== 'FAILED';
+        });
+        if(existing) continue;
+        var existingRejected = w.rejected.find(function(p){
+          return p.sourceRowKey === sourceRowKey;
+        });
+        if(existingRejected) continue;
+        if(known.has(row.clientId)) continue;
+        var workflowItem = {
+          id: safeUid(),
+          workflowId: makeWorkflowId(),
+          sheetName: sheet.name,
+          sheetUrl: sheet.url,
+          sourceSheetId: sheetId,
+          sourceRowKey: sourceRowKey,
+          sourceProvider: 'google_sheets',
+          fetchedAt: Date.now(),
+          status: 'PENDING',
+          clientId: row.clientId,
+          name: row.name,
+          phone: row.phone,
+          nationality: row.nationality,
+          courseType: row.courseType,
+          paid: row.paid,
+          channel: row.channel,
+          bag: row.bag,
+          date: row.date,
+          processedAt: null,
+          processedBy: null,
+          rejectionReason: null,
+          errorMessage: null,
+          idempotencyKey: null,
+          version: 1
+        };
+        w.pending.push(workflowItem);
+        known.add(row.clientId);
+        added++;
+      }
+      _sheetStatus[sheet.name] = { at: Date.now(), ok: true, rows: rows.length, added: added, skipStats: stats };
+      if(added) await persistWf();
+      if(added) bumpNewBadge(added);
+      return {added:added, total:rows.length, sheet:sheet.name, skipStats:stats};
+    } catch(e) {
+      _sheetStatus[sheet.name] = { at: Date.now(), ok: false, error: (e && e.message) ? e.message : String(e), skipStats: stats };
+      throw e;
+    } finally {
+      delete _fetchingSheets[sheet.name];
     }
-    if(added) await persistWf();
-    if(added) bumpNewBadge(added);
-    return {added:added, total:rows.length, sheet:sheet.name};
   }
 
   /* ===================== Batch Sheet Fetch ===================== */
 
-  async function fetchAllSheets(){
+  async function fetchAllSheets(force){
     var w = wfData();
     var enabled = w.sheets.filter(function(s){ return s.enabled && s.url; });
     if(!enabled.length) return {total:0, results:[], noEnabledSheets:true};
@@ -433,18 +492,15 @@
     var results = [];
     for(var i=0;i<enabled.length;i++){
       var sh = enabled[i];
-      if(_fetchingSheets[sh.name]) continue;
-      _fetchingSheets[sh.name] = true;
       try {
-        var r = await fetchOneSheet(sh);
+        var r = await fetchOneSheet(sh, force);
+        if(r.duplicated) continue;
         total += r.added;
-        results.push({sheet:sh.name, added:r.added, total:r.total, error:null});
+        results.push({sheet:sh.name, added:r.added, total:r.total, error:null, skipStats:r.skipStats});
       } catch(e) {
         var errMsg = (e && e.message) ? e.message : 'خطأ غير معروف';
         results.push({sheet:sh.name, added:0, total:0, error:errMsg});
         console.error('[gsheet-workflow] fetch failed for "'+sh.name+'":', e);
-      } finally {
-        delete _fetchingSheets[sh.name];
       }
     }
     if(total) renderAll();
@@ -631,6 +687,33 @@
         // مع مستخدم آخر على نفس الصف — الصف مُعلَّم PROCESSING منذ persistWf أعلى.
         serverExists = await clientIdExistsOnServer(clientId);
       }
+      // إذا كان "التكرار" مبنياً فقط على سجل الاعتماد أو بصمة السيرفر (وليس عميلاً ظاهراً في القائمة
+      // المحلية)، فالسبب غالباً أن القائمة المحلية قديمة لم تتزامن بعد (تُبنى من لقطة الفتح ثم تكتمل
+      // بالمزامنة الخلفية). النتيجة كانت: رسالة "موجود بالفعل" بينما لا يوجد أي عميل في الجدول.
+      // الحل: نحدّث قائمة العملاء من السيرفر أولاً حتى يظهر العميل الحقيقي؛ فإن لم يوجد فعلاً (سجل
+      // اعتماد يتيم لعميل محذوف أو بصمة سيرفر معلّقة) نزيله ونكمل الاعتماد حتى يُنشأ العميل ويظهر.
+      if(!existingClient && (approvedBefore || serverExists)){
+        try{
+          if(typeof fetchAllClientRecords === 'function'){
+            var _refreshed = await fetchAllClientRecords();
+            if(_refreshed && Array.isArray(_refreshed.list)){
+              clients = _refreshed.list;
+              try{ _clientsSyncBaseline = _refreshed.baseline; }catch(e){}
+            }
+          }
+        }catch(e){ /* تعذّر التحديث — نكمل بالفحص المحلي كما هو */ }
+        existingClient = (typeof clients!=='undefined' && Array.isArray(clients) ? clients : []).find(function(c){
+          return String(c.clientId).trim() === clientId;
+        });
+        if(!existingClient){
+          // لم يوجد العميل فعلاً على السيرفر/محلياً: التكرار وهمي (سجل قديم يتيم) — نظّفه واسمح بالإنشاء.
+          if(approvedBefore){
+            w.approved = w.approved.filter(function(a){ return !(a && String(a.clientId||'').trim() === clientId); });
+            approvedBefore = false;
+          }
+          serverExists = false;
+        }
+      }
       if(existingClient || approvedBefore || serverExists){
         var dupIdx = w.pending.findIndex(function(x){ return x.id===p.id; });
         if(dupIdx >= 0) w.pending.splice(dupIdx, 1);
@@ -638,7 +721,9 @@
         if(dupRejIdx >= 0) w.rejected.splice(dupRejIdx, 1);
         await persistWf();
         renderAll();
-        showToast('«'+(p.name||clientId)+'» مسجّل بالفعل برقم الهوية '+clientId+' — تم إزالة الصف من قائمة الاعتماد');
+        showToast(existingClient
+          ? '«'+(p.name||clientId)+'» موجود بالفعل في جدول العملاء (رقم الهوية '+clientId+') — تم إزالة الصف من قائمة الاعتماد'
+          : '«'+(p.name||clientId)+'» مسجّل بالفعل برقم الهوية '+clientId+' — تم إزالة الصف من قائمة الاعتماد');
         return;
       }
 
@@ -934,11 +1019,16 @@
 
   function liveValueEqual(k, a, b){
     if(k==='paid') return Number(a||0) === Number(b||0);
-    if(k==='date') return String(a||'').trim() === String(b||'').trim();
+    if(k==='date'){
+      var na = toIsoDate(a||''), nb = toIsoDate(b||'');
+      return (na || String(a||'').trim()) === (nb || String(b||'').trim());
+    }
     return String(a||'').trim() === String(b||'').trim();
   }
 
   // يجري مقارنة صفوف كل الشيتات المفعّلة ويملأ liveCompareMap (ذاكرة فقط، لا يُحفظ)
+  var _lastSheetRows = {};
+
   async function runLiveCompare(){
     if(_liveComparing) return;
     _liveComparing = true;
@@ -946,14 +1036,17 @@
       var w = wfData();
       var enabled = w.sheets.filter(function(s){ return s.enabled && s.url; });
       if(!enabled.length){ liveCompareMap.clear(); return; }
-      var sheetRows = {}; // sheetId -> array of parsed live rows
+      var sheetRows = {};
       for(var i=0;i<enabled.length;i++){
+        var sid = makeSheetId(enabled[i].url);
         try {
-          var csv = await fetchSheetCsv(enabled[i].url);
-          sheetRows[makeSheetId(enabled[i].url)] = parseSheetRows(csv);
+          var csv = await fetchSheetCsv(enabled[i].url, 25000);
+          var parsed = parseSheetRows(csv);
+          sheetRows[sid] = parsed;
+          _lastSheetRows[sid] = parsed;
         } catch(e){
           console.error('[gsheet-workflow] live-compare fetch failed for "'+enabled[i].name+'":', e);
-          sheetRows[makeSheetId(enabled[i].url)] = [];
+          sheetRows[sid] = _lastSheetRows[sid] || null;
         }
       }
       var items = w.pending.concat(w.rejected);
@@ -961,7 +1054,12 @@
       var syncedAny = false;
       items.forEach(function(p){
         var sid = p.sourceSheetId || makeSheetId(p.sheetUrl||'');
-        var rows = sheetRows[sid] || [];
+        if(!(sid in sheetRows)) return;
+        if(sheetRows[sid] === null){
+          next.set(p.id, { present:null, changes:[], fetchFailed:true });
+          return;
+        }
+        var rows = sheetRows[sid];
         var row = null;
         for(var j=0;j<rows.length;j++){
           if(rows[j].clientId === p.clientId){ row = rows[j]; break; }
@@ -1017,6 +1115,9 @@
       ? '<div style="font-size:11px;color:#b9770e;white-space:nowrap;">✏️ تعديل — '+fmtSyncDate(p.lastSyncEditedAt)+'</div>'
       : '';
     if(!rec) return editedNote || '<span style="color:var(--text-muted);font-size:12px;">—</span>';
+    if(rec.fetchFailed){
+      return editedNote + '<span class="badge" style="background:rgba(120,120,120,0.15);color:#7a7a7a;border:1px solid rgba(120,120,120,0.4);white-space:nowrap;" title="تعذّر جلب الشيت الآن — الحالة غير معروفة مؤقتاً، وليست محذوفة">⚠ تعذّر فحص الشيت</span>';
+    }
     if(!rec.present){
       return editedNote + '<span class="badge" style="background:rgba(220,53,69,0.15);color:#c0392b;border:1px solid rgba(220,53,69,0.4);white-space:nowrap;" title="لم يعد هذا الصف وارِداً في شيت جوجل">⛔ غير موجود في الشيت</span>';
     }
@@ -1228,6 +1329,24 @@
           '<button type="button" class="btn btn-danger btn-sm gsc-del" data-row="'+i+'">✕</button>'+
         '</div>'+
         '<input type="text" class="gsc-url" value="'+escHtml(s.url||'')+'" placeholder="رابط جوجل شيت منشور كـ CSV" style="width:100%;padding:8px 10px;border:1px solid var(--border,#ccc);border-radius:6px;">'+
+        (function(){
+          var st = _sheetStatus[s.name];
+          if(!st) return '<div style="font-size:12px;color:var(--text-muted);margin-top:6px;">لم يُجرَّب الجلب بعد.</div>';
+          var when = '';
+          try { when = new Date(st.at).toLocaleTimeString('ar-SA-u-nu-latn',{hour:'2-digit',minute:'2-digit'}); } catch(e){}
+          if(!st.ok){
+            return '<div style="font-size:12px;color:#c0392b;margin-top:6px;">✖ آخر جلب '+when+' فشل: '+escHtml(String(st.error||'').slice(0,180))+'</div>';
+          }
+          var notes = [];
+          if(st.skipStats){
+            if(st.skipStats.missingPaid) notes.push('مدفوع ناقص '+st.skipStats.missingPaid);
+            if(st.skipStats.missingName) notes.push('اسم ناقص '+st.skipStats.missingName);
+            if(st.skipStats.missingId) notes.push('هوية ناقصة '+st.skipStats.missingId);
+            if(st.skipStats.badDate) notes.push('تاريخ غير مفهوم '+st.skipStats.badDate);
+          }
+          return '<div style="font-size:12px;color:var(--success,#1e8449);margin-top:6px;">✔ آخر جلب '+when+' — صفوف صالحة: '+st.rows+'، جديد: '+st.added+
+            (notes.length ? ' — <span style="color:#b9770e;">تم تجاهل: '+escHtml(notes.join(' / '))+'</span>' : '')+'</div>';
+        })()+
       '</div>';
     }).join('');
   }
@@ -1318,7 +1437,7 @@
     if(fetchBtn) fetchBtn.addEventListener('click', async function(){
       fetchBtn.disabled = true; fetchBtn.textContent = 'جارٍ الجلب...';
       try {
-        var r = await fetchAllSheets();
+        var r = await fetchAllSheets(true);
         if(r.noEnabledSheets){
           showToast('لا توجد شيتات مفعّلة — فعّل الشيت من ⚙️ إدارة الشيتات أولاً');
         } else if(r.results && r.results.length){
@@ -1327,7 +1446,21 @@
             var errMsgs = errors.map(function(x){ return x.sheet+': '+x.error; }).join('\n');
             showToast('تم الجلب مع أخطاء: '+errors.length+' فشل\n'+errMsgs);
           } else {
-            showToast(r.total ? 'أُضيف '+r.total+' صف جديد للاعتماد' : 'لا توجد صفوف جديدة للاعتماد');
+            var msg = r.total ? 'أُضيف '+r.total+' صف جديد للاعتماد' : 'لا توجد صفوف جديدة للاعتماد';
+            var emptySheets = r.results.filter(function(x){ return !x.error && !x.total; }).map(function(x){ return x.sheet; });
+            if(emptySheets.length) msg += '\nℹ لا توجد صفوف بيانات في: ' + emptySheets.join('، ');
+            var skippedNotes = r.results.filter(function(x){
+              return x.skipStats && ((x.skipStats.missingId||0)+(x.skipStats.missingName||0)+(x.skipStats.missingPaid||0)+(x.skipStats.badDate||0)) > 0;
+            }).map(function(x){
+              var s = x.skipStats; var parts2 = [];
+              if(s.missingName) parts2.push('اسم ناقص '+s.missingName);
+              if(s.missingId) parts2.push('هوية ناقصة '+s.missingId);
+              if(s.missingPaid) parts2.push('مدفوع ناقص '+s.missingPaid);
+              if(s.badDate) parts2.push('تاريخ غير مفهوم '+s.badDate);
+              return x.sheet+': تجاهُل '+parts2.join(' / ');
+            });
+            if(skippedNotes.length) msg += '\n⚠ ' + skippedNotes.join('\n⚠ ');
+            showToast(msg);
           }
         } else {
           showToast(r.total ? 'أُضيف '+r.total+' صف جديد للاعتماد' : 'لا توجد صفوف جديدة للاعتماد');
@@ -1461,6 +1594,30 @@
     persistWf(); // نحفظ دائماً هنا لتسجيل علم الترحيلة حتى لو مفيش تغيير فعلي
   }
 
+  /* ===================== Sheet Identity / Date Repair Migration ===================== */
+
+  function migrateSheetIdentities(){
+    var w = wfData();
+    var changed = false;
+    var fix = function(p){
+      if(!p || typeof p !== 'object') return;
+      if(p.sheetUrl){
+        var sid = makeSheetId(p.sheetUrl);
+        var key = makeSourceRowKey(sid, p.clientId);
+        if(p.sourceSheetId !== sid){ p.sourceSheetId = sid; changed = true; }
+        if(p.sourceRowKey !== key){ p.sourceRowKey = key; changed = true; }
+      }
+      if(p.date){
+        var nd = toIsoDate(p.date);
+        if(nd && nd !== p.date){ p.date = nd; changed = true; }
+      }
+    };
+    w.pending.forEach(fix);
+    w.rejected.forEach(fix);
+    if(changed) persistWf();
+    return changed;
+  }
+
   /* ===================== Init ===================== */
 
   function init(){
@@ -1486,6 +1643,7 @@
 
   function initAfterSettingsReady(){
     migrateAutoEnableSheets();
+    migrateSheetIdentities();
     recoverStuckProcessing();
     cleanupStaleGsheetRows(); // تنظيف العناصر العالقة فور الفتح
     setTimeout(renderAll, 800);

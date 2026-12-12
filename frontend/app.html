@@ -343,7 +343,15 @@
           </div>
         </div>
         <div class="bulk-act">
-          <button type="button" class="btn btn-gold btn-sm bulk-btn" id="btn-bulk-receipts-print" title="طباعة إيصال الدورة + إيصال الحقيبة لكل عميل محدد — تختار الطابعة مرة واحدة ثم تُطبع كلها تباعاً">🖨️ طباعة إيصالات المحدد</button>
+          <div class="bulk-act">
+  <button type="button" class="btn btn-ghost btn-sm bulk-btn" id="btn-bulk-arkkan-attach" title="إلحاق كل عميل محدد بدورة في «مهام مركز التثقيف» — واحد وراء واحد. يفتح نافذة لكتابة رقم الدورة">📚 إلحاق بدورة للمحدد</button>
+  <div class="bulk-act-meta">
+    <button type="button" class="btn btn-ghost btn-sm bulk-stop" id="btn-bulk-arkkan-attach-stop" style="display:none;">⏹ إيقاف</button>
+    <button type="button" class="btn btn-ghost btn-sm bulk-btn" id="btn-bulk-arkkan-attach-retry" style="display:none;" title="إعادة محاولة الإلحاق للعملاء الفاشلين (آخر تشغيل)">🔄 إعادة Лحاق</button>
+    <span id="bulk-arkkan-attach-status" class="bulk-status mono" style="display:none;"></span>
+  </div>
+</div>
+<button type="button" class="btn btn-gold btn-sm bulk-btn" id="btn-bulk-receipts-print" title="طباعة إيصال الدورة + إيصال الحقيبة لكل عميل محدد — تختار الطابعة مرة واحدة ثم تُطبع كلها تباعاً">🖨️ طباعة إيصالات المحدد</button>
         </div>
         <div class="bulk-act bulk-act-danger">
           <button type="button" class="btn btn-danger btn-sm bulk-btn" id="btn-bulk-delete-selected" data-i18n="deleteSelected">🗑 حذف المحدد</button>
@@ -3867,6 +3875,64 @@
     <div class="drawer-body" id="cw-body"></div>
     <div class="drawer-foot" id="cw-foot"></div>
   </aside>
+</div>
+<div class="overlay" id="cw-attach-overlay">
+  <div class="modal" style="max-width:520px;">
+    <h2>إلحاق متدرب بدورة</h2>
+    <div class="hint hint-info" style="margin:0 0 12px;">يُسجّل المتدرب عبر «مهام مركز التثقيف» في منصة إدارة النظام. اكتب رقم الدورة كما هو في أركان (مثال: FHD1040) — سيُختار الصف المطابق تماماً لهذا الرقم فقط.</div>
+    <div class="field"><label>المتدرب</label><input type="text" id="cw-attach-name" readonly></div>
+    <div class="field"><label>رقم الهوية</label><input type="text" id="cw-attach-id" readonly></div>
+    <div class="field"><label>الرقم المرجعي</label><input type="text" id="cw-attach-ref" placeholder="سيُجلب تلقائياً إن كان فارغاً" autocomplete="off"></div>
+    <div class="field"><label>رقم الدورة *</label><input type="text" id="cw-attach-course" placeholder="FHD1040" autocomplete="off" spellcheck="false" style="text-transform:uppercase;"></div>
+    <div class="hint" id="cw-attach-course-hint" style="margin:-4px 0 10px;"></div>
+    <div class="field"><label>طبيعة الدفع *</label>
+      <select id="cw-attach-payment">
+        <option value="1">كاش</option>
+        <option value="3">ايداع بنكي</option>
+        <option value="7">نقاط البيع</option>
+        <option value="9">هدف</option>
+        <option value="10">باقات المستوصفات</option>
+        <option value="11">ايداع بنك شركات</option>
+      </select>
+    </div>
+    <div class="modal-actions" style="justify-content:space-between;">
+      <button type="button" class="btn btn-ghost" id="cw-attach-cancel">إلغاء</button>
+      <button type="button" class="btn btn-primary" id="cw-attach-run">إلحاق الآن</button>
+    </div>
+  </div>
+</div>
+<div class="overlay" id="bulk-attach-overlay">
+  <div class="modal" style="max-width:820px;">
+    <h2>إلحاق محدد بدورة</h2>
+    <div class="hint hint-info" style="margin:0 0 12px;">سيُلحَق كل عميل محدد بالدورة (واحد وراء واحد). يمكن تحديد **دورة مختلفة** و**طريقة دفع مختلفة** لكل عميل.</div>
+    <div style="display:flex; gap:8px; align-items:flex-end; margin:0 0 10px;">
+      <div class="field" style="flex:1; margin:0;"><label>رقم الدورة (لتطبيق على الكل)</label><input type="text" id="bulk-attach-course" placeholder="FHD1040" autocomplete="off" spellcheck="false" style="text-transform:uppercase;"></div>
+      <button type="button" class="btn btn-ghost btn-sm" id="bulk-attach-apply-all" title="نسخ رقم الدورة أعلاه إلى كل الصفوف الفارغة">تطبيق على الكل</button>
+    </div>
+    <div style="display:flex; gap:8px; align-items:flex-end; margin:0 0 10px;">
+      <div class="field" style="flex:1; margin:0;"><label>طريقة الدفع (لتطبيق على الكل)</label>
+        <select id="bulk-attach-pay-all">
+          <option value="1">كاش</option>
+          <option value="3">ايداع بنكي</option>
+          <option value="7">نقاط البيع</option>
+          <option value="9">هدف</option>
+          <option value="10">باقات المستوصفات</option>
+          <option value="11">ايداع بنك شركات</option>
+        </select>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm" id="bulk-attach-apply-pay-all" title="نسخ طريقة الدفع أعلاه إلى كل الصفوف">تطبيق على الكل</button>
+    </div>
+    <div style="max-height:42vh; overflow-y:auto; margin:8px 0; border:1px solid var(--border,#ddd); border-radius:8px;">
+      <table style="width:100%; border-collapse:collapse;">
+        <thead><tr style="background:var(--surface-alt,#f5f5f5);"><th style="padding:6px 8px; text-align:start;">المتدرب</th><th style="padding:6px 8px; text-align:start;">رقم الهوية</th><th style="padding:6px 8px; text-align:start;">رقم الدورة</th><th style="padding:6px 8px; text-align:start;">طريقة الدفع</th></tr></thead>
+        <tbody id="bulk-attach-rows"></tbody>
+      </table>
+    </div>
+    <div class="modal-actions" style="justify-content:space-between;">
+      <button type="button" class="btn btn-ghost" id="bulk-attach-cancel">إلغاء</button>
+      <button type="button" class="btn btn-primary" id="bulk-attach-run">إلحاق الآن</button>
+    </div>
+  </div>
 </div>
 <div class="overlay cw-overlay" id="vault-workspace-overlay">
   <aside class="drawer" role="dialog" aria-modal="true" aria-label="تفاصيل الحركة المالية">

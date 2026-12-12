@@ -2787,6 +2787,322 @@ async function arkkanSubmitCardButton(id, btn) {
   }
 }
 
+/* ══════════════════════════════════════════════
+   إلحاق متدرب بدورة — كرت العميل
+   ── يفتح «cw-attach-overlay»، يضمن الرقم المرجعي، ثم يستدعي
+      /api/arkkan/attach-course (courseNumber<rfl:parameter name="-free text). ──
+   ══════════════════════════════════════════════ */
+function arkkanAttachCourseOpen(id) {
+  const c = clients.find(x => x.id === id);
+  if (!c) return;
+  if (!String(c.clientId || '').trim()) { showToast('لا يوجد رقم هوية لهذا العميل — اضبطه أولاً', 'error'); return; }
+  const ov = document.querySelector('#cw-attach-overlay');
+  if (!ov) return;
+  ov.dataset.clientId = id;
+  const nameEl = document.querySelector('#cw-attach-name');
+  const idEl = document.querySelector('#cw-attach-id');
+  const refEl = document.querySelector('#cw-attach-ref');
+  const courseEl = document.querySelector('#cw-attach-course');
+  const hintEl = document.querySelector('#cw-attach-course-hint');
+  if (nameEl) nameEl.value = String(c.name || '');
+  if (idEl) idEl.value = String(c.clientId || '');
+  if (refEl) refEl.value = String(c.referNum || '').trim();
+  if (courseEl) courseEl.value = '';
+  if (hintEl) {
+    const known = String(c.courseNumber || '').trim();
+    hintEl.textContent = known ? `رقم الدورة في ملف العميل: ${known}` : '';
+    hintEl.style.color = '';
+  }
+  const runBtn = document.querySelector('#cw-attach-run');
+  if (runBtn) { runBtn.disabled = false; runBtn.textContent = 'إلحاق الآن'; }
+  ov.classList.add('show');
+  setTimeout(() => { try { if (courseEl) courseEl.focus(); } catch (e) {} }, 60);
+}
+function arkkanAttachCourseClose() {
+  document.querySelector('#cw-attach-overlay')?.classList.remove('show');
+}
+const _lastAttach = new Map();
+
+async function arkkanAttachCourseExecute(id, course, pay) {
+  const c = clients.find(x => x.id === id);
+  if (!c) { showToast('العميل غير موجود — حدّث الصفحة', 'error'); return; }
+  const identity = String(c.clientId || '').trim();
+  const creds = arkkanBasesCreds();
+  if (!creds.user || !creds.pass) { showToast('ضع بيانات حساب منصة إدارة النظام في تبويب «مزامنة أركان» أولاً', 'error'); return; }
+
+  const runBtn = document.querySelector('#cw-attach-run');
+  const oldLabel = runBtn ? runBtn.textContent : '';
+  if (runBtn) { runBtn.disabled = true; runBtn.textContent = '⏳ جاري الإلحاق...'; }
+
+  try {
+    await arkkanEnsureAgentReady();
+    let refNum = String((document.querySelector('#cw-attach-ref')?.value) || c.referNum || '').trim();
+    const refEl = document.querySelector('#cw-attach-ref');
+    if (!refNum) {
+      if (runBtn) runBtn.textContent = '⏳ جاري جلب الرقم المرجعي...';
+      const got = await arkkanFetchAndStoreRefNum(id, identity);
+      refNum = got.refNum;
+      if (refEl) refEl.value = refNum;
+      if (typeof renderTable === 'function') { try { renderTable(); } catch (e) {} }
+    }
+    if (runBtn) runBtn.textContent = '⏳ جاري الإلحاق في أركان...';
+    const r = await fetch(ARKKAN_API_BASE + '/api/arkkan/attach-course', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ clientId: identity, refNum, courseNumber: course, paymentType: pay, basesCreds: creds }),
+      signal: AbortSignal.timeout(180000),
+    });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok || body.error) throw new Error(body.error || ('HTTP ' + r.status));
+    if (body.ok === false) throw new Error(body.message || body.dialog || 'لم تُتم عملية الإلحاق');
+    const msg = String(body.message || body.dialog || '').trim();
+    const who = String(body.studentName || c.name || '').trim();
+    let displayMsg = msg;
+    if (/يلزم صرف حقيبة/i.test(msg)) displayMsg = msg + ' — أصدر حقيبة تثقيف للعميل أولاً (رفع لأركان)';
+    showToast((`✅ تم إلحاق ${who} بالدورة ${course}` + (displayMsg ? ' — ' + displayMsg : '')).slice(0, 220), 'success');
+    _lastAttach.set(id, { course, pay });
+    if (typeof openClientWorkspace === 'function') openClientWorkspace(id);
+    return true;
+  } catch (err) {
+    let m = String(err.message || err).slice(0, 150);
+    if (/يلزم صرف حقيبة/i.test(m)) m = m + ' — أصدر حقيبة تثقيف للعميل أولاً';
+    showToast('فشل إلحاق المتدرب بالدورة: ' + m, 'error');
+    _lastAttach.set(id, { course, pay });
+    return false;
+  } finally {
+    if (runBtn) { runBtn.disabled = false; runBtn.textContent = oldLabel || 'إلحاق الآن'; }
+  }
+}
+
+async function arkkanAttachCourseRun() {
+  const ov = document.querySelector('#cw-attach-overlay');
+  const id = ov?.dataset.clientId;
+  const c = clients.find(x => x.id === id);
+  if (!c) { showToast('العميل غير موجود — حدّث الصفحة', 'error'); return; }
+  const courseEl = document.querySelector('#cw-attach-course');
+  const course = String((courseEl && courseEl.value) || '').trim().toUpperCase();
+  const payEl = document.querySelector('#cw-attach-payment');
+  const pay = String((payEl && payEl.value) || '1');
+  const refEl = document.querySelector('#cw-attach-ref');
+  const refNum = String((refEl && refEl.value) || c.referNum || '').trim();
+
+  if (!course) { showToast('اكتب رقم الدورة أولاً', 'error'); return; }
+  if (!/^[A-Za-z0-9_-]+$/.test(course)) { showToast('رقم الدورة يجب أن يكون حروفاً/أرقاماً فقط', 'error'); return; }
+  const known = String(c.courseNumber || '').trim().toUpperCase();
+  if (known && known === course && !confirm(`العميل مسجّل بالفعل في الدورة ${course} حسب بيانات البرنامج.\nهل تريد المتابعة وإرسال الإلحاق إلى أركان مرة أخرى؟`)) return;
+
+  const creds = arkkanBasesCreds();
+  if (!creds.user || !creds.pass) { showToast('ضع بيانات حساب منصة إدارة النظام في تبويب «مزامنة أركان» أولاً', 'error'); return; }
+
+  // persist refnum if empty (before execute)
+  if (!String(c.referNum || '').trim() && refNum) {
+    c.referNum = refNum;
+  }
+
+  const ok = await arkkanAttachCourseExecute(id, course, pay);
+  if (ok) {
+    arkkanAttachCourseClose();
+  }
+}
+
+async function arkkanReattachCourseCardButton(id) {
+  const c = clients.find(x => x.id === id);
+  if (!c) return;
+  const last = _lastAttach.get(id);
+  if (!last) { arkkanAttachCourseOpen(id); return; }
+  const course = last.course;
+  const pay = last.pay;
+  if (!confirm(`إعادة الإلحاق بالدورة ${course} (دفع: ${pay})؟`)) return;
+  const creds = arkkanBasesCreds();
+  if (!creds.user || !creds.pass) { showToast('ضع بيانات حساب منصة إدارة النظام في تبويب «مزامنة أركان» أولاً', 'error'); return; }
+  if (!String(c.clientId || '').trim()) { showToast('لا يوجد رقم هوية لهذا العميل', 'error'); return; }
+  await arkkanAttachCourseExecute(id, course, pay);
+}
+document.addEventListener('click', e => {
+  if (e.target.closest('#cw-attach-cancel')) { arkkanAttachCourseClose(); return; }
+  if (e.target.closest('#cw-attach-run')) { arkkanAttachCourseRun(); return; }
+  if (e.target.id === 'cw-attach-overlay') { arkkanAttachCourseClose(); return; }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.querySelector('#cw-attach-overlay')?.classList?.contains('show')) arkkanAttachCourseClose();
+});
+
+/* ══════════════════════════════════════════════
+   إلحاق محدد بدورة — دفعة (كل المحددين، واحد وراء واحد)
+   ══════════════════════════════════════════════ */
+let _bulkAttachRunning = false;
+let _bulkAttachStop = false;
+let _bulkAttachFailed = [];
+
+function arkkanBulkAttachOpen() {
+  const ids = [...selectedClientIds].filter(id => clients.some(c => c.id === id));
+  if (!ids.length) { showToast('لا يوجد عملاء محددين', 'info'); return; }
+  const ov = document.querySelector('#bulk-attach-overlay');
+  if (!ov) return;
+  ov.dataset.ids = JSON.stringify(ids);
+  const courseEl = document.querySelector('#bulk-attach-course');
+  if (courseEl) courseEl.value = '';
+  const rowsEl = document.querySelector('#bulk-attach-rows');
+  if (rowsEl) {
+    const opts = `<option value="1">كاش</option><option value="3">ايداع بنكي</option><option value="7">نقاط البيع</option><option value="9">هدف</option><option value="10">باقات المستوصفات</option><option value="11">ايداع بنك شركات</option>`;
+    rowsEl.innerHTML = ids.map(id => {
+      const c = clients.find(x => x.id === id);
+      const name = escapeHtml(String(c?.name || ''));
+      const cid = escapeHtml(String(c?.clientId || ''));
+      return `<tr>
+        <td style="padding:6px 8px;">${name}</td>
+        <td style="padding:6px 8px;" class="mono">${cid}</td>
+        <td style="padding:6px 8px;"><input type="text" class="bulk-attach-course" data-client-id="${escapeHtml(id)}" placeholder="FHD1040" autocomplete="off" spellcheck="false" style="text-transform:uppercase; min-width:110px; width:100%;"></td>
+        <td style="padding:6px 8px;"><select class="bulk-attach-pay" data-client-id="${escapeHtml(id)}" style="min-width:150px;">${opts}</select></td>
+      </tr>`;
+    }).join('');
+  }
+  const runBtn = document.querySelector('#bulk-attach-run');
+  if (runBtn) { runBtn.disabled = false; runBtn.textContent = 'إلحاق الآن'; }
+  ov.classList.add('show');
+  setTimeout(() => { try { if (courseEl) courseEl.focus(); } catch (e) {} }, 60);
+}
+function arkkanBulkAttachClose() {
+  document.querySelector('#bulk-attach-overlay')?.classList.remove('show');
+}
+async function arkkanBulkAttachRun(items) {
+  if (!Array.isArray(items) || !items.length) return;
+  const ids = items.map(x => x.id);
+  _bulkAttachFailed = [];
+  const creds = arkkanBasesCreds();
+  if (!creds.user || !creds.pass) { showToast('ضع بيانات حساب منصة إدارة النظام في تبويب «مزامنة أركان» أولاً', 'error'); return; }
+
+  _bulkAttachRunning = true;
+  _bulkAttachStop = false;
+  const btn = document.getElementById('btn-bulk-arkkan-attach');
+  const stopBtn = document.getElementById('btn-bulk-arkkan-attach-stop');
+  const statusEl = document.getElementById('bulk-arkkan-attach-status');
+  if (btn) btn.style.display = 'none';
+  if (stopBtn) stopBtn.style.display = '';
+  if (statusEl) { statusEl.style.display = ''; statusEl.textContent = '⏳ جاري الإلحاق...'; }
+
+  let okCount = 0, dupCount = 0, failCount = 0, done = 0;
+  const failMsgs = [];
+  const updateStatus = () => { if (statusEl) statusEl.textContent = `✅ ${okCount} · ⚠️ ${dupCount} · ❌ ${failCount} — ${done}/${items.length}`; };
+
+  for (const item of items) {
+    if (_bulkAttachStop) break;
+    updateStatus();
+    const id = item.id;
+    const course = item.course;
+    const pay = item.pay;
+    const c = clients.find(x => x.id === id);
+    if (!c) continue;
+    const identity = String(c.clientId || '').trim();
+    if (!identity || !String(c.name || '').trim()) { failCount++; failMsgs.push(`${c.name || id}: لا يوجد رقم هوية/اسم`); done++; updateStatus(); continue; }
+    try {
+      let refNum = String(c.referNum || '').trim();
+      if (!refNum) {
+        const got = await arkkanFetchAndStoreRefNum(id, identity);
+        refNum = got.refNum;
+        if (typeof renderTable === 'function') { try { renderTable(); } catch (e) {} }
+      }
+      const r = await fetch(ARKKAN_API_BASE + '/api/arkkan/attach-course', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clientId: identity, refNum, courseNumber: course, paymentType: pay, basesCreds: creds }),
+        signal: AbortSignal.timeout(180000),
+      });
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok || body.error) throw new Error(body.error || ('HTTP ' + r.status));
+      if (body.ok === false) {
+        const m = String(body.message || '');
+        _bulkAttachFailed.push(item);
+        if (/مسجّل|مسبقاً|مكرر|مسجل في هذه/i.test(m)) { dupCount++; failMsgs.push(`${c.name}: ${m || 'مسجّل مسبقاً'}`); }
+        else if (/حقيبة/i.test(m)) { failCount++; failMsgs.push(`${c.name}: ${m} (أصدر حقيبة أولاً)`); }
+        else { failCount++; failMsgs.push(`${c.name}: ${m || 'فشل'}`); }
+      } else {
+        okCount++;
+      }
+    } catch (err) {
+      failCount++;
+      _bulkAttachFailed.push(item);
+      let em = String(err.message).slice(0, 80);
+      if (/يلزم صرف حقيبة/i.test(em)) em = em + ' (أصدر حقيبة أولاً)';
+      failMsgs.push(`${c.name}: ${em}`);
+    }
+    done++;
+    updateStatus();
+    if (typeof renderTable === 'function') renderTable();
+  }
+
+  if (statusEl) statusEl.style.display = 'none';
+  if (btn) btn.style.display = '';
+  if (stopBtn) stopBtn.style.display = 'none';
+  const retryBtn = document.getElementById('btn-bulk-arkkan-attach-retry');
+  if (retryBtn) retryBtn.style.display = _bulkAttachFailed.length ? '' : 'none';
+  _bulkAttachRunning = false;
+  if (failMsgs.length) console.warn('أركان إلحاق دفعة — تفاصيل:', failMsgs);
+  if (statusEl && failMsgs.length) {
+    statusEl.style.display = '';
+    statusEl.innerHTML = `<span style="color:var(--danger,red);">❌ ${failCount + dupCount} فشل/مكرر</span>`;
+    statusEl.title = failMsgs.join('\n');
+    setTimeout(() => { statusEl.style.display = 'none'; }, 8000);
+  }
+  const detail = (failCount + dupCount) ? ` — ${failMsgs.slice(0, 3).map(m => m.split(':')[0]).join(', ')}${failMsgs.length > 3 ? ` + ${failMsgs.length - 3}` : ''}` : '';
+  const errDetail = failMsgs.length ? ` | ${failMsgs.slice(0, 2).join(' ; ').slice(0, 180)}` : '';
+  showToast(`انتهى الإلحاق: ✅ ${okCount} · ⚠️ ${dupCount} · ❌ ${failCount}${detail}${errDetail}`, (failCount || dupCount) ? 'error' : 'success');
+  if (failMsgs.length) {
+    try { alert('تفاصيل الفشل:\\n' + failMsgs.join('\\n')); } catch (e) {}
+  }
+}
+
+/* ربط أزرار الدفعة */
+document.addEventListener('click', e => {
+  if (e.target.closest('#btn-bulk-arkkan-attach')) { arkkanBulkAttachOpen(); return; }
+  if (e.target.closest('#btn-bulk-arkkan-attach-stop')) { _bulkAttachStop = true; return; }
+  if (e.target.closest('#btn-bulk-arkkan-attach-retry')) {
+    if (!_bulkAttachFailed.length) { showToast('لا يوجد فاشلون لإعادة المحاولة', 'info'); return; }
+    const items = [..._bulkAttachFailed];
+    _bulkAttachFailed = [];
+    const rb = document.getElementById('btn-bulk-arkkan-attach-retry');
+    if (rb) rb.style.display = 'none';
+    arkkanBulkAttachRun(items);
+    return;
+  }
+  if (e.target.closest('#bulk-attach-cancel')) { arkkanBulkAttachClose(); return; }
+  if (e.target.closest('#bulk-attach-run')) {
+    const items = [];
+    let missing = false;
+    document.querySelectorAll('#bulk-attach-rows tr').forEach(tr => {
+      const id = tr.querySelector('.bulk-attach-course')?.dataset.clientId;
+      if (!id) return;
+      const course = String(tr.querySelector('.bulk-attach-course')?.value || '').trim().toUpperCase();
+      const pay = String(tr.querySelector('.bulk-attach-pay')?.value || '1');
+      if (!course) { missing = true; return; }
+      if (!/^[A-Za-z0-9_-]+$/.test(course)) { missing = true; return; }
+      items.push({ id, course, pay });
+    });
+    if (missing) { showToast('أكمل رقم الدورة لكل عميل (أو استخدم «تطبيق على الكل»)', 'error'); return; }
+    if (!items.length) { showToast('لا يوجد عملاء', 'info'); return; }
+    const ov = document.querySelector('#bulk-attach-overlay');
+    if (ov) ov.dataset.items = JSON.stringify(items);
+    arkkanBulkAttachClose();
+    arkkanBulkAttachRun(items);
+    return;
+  }
+  if (e.target.closest('#bulk-attach-apply-all')) {
+    const val = String((document.querySelector('#bulk-attach-course') || {}).value || '').trim().toUpperCase();
+    if (!val) { showToast('اكتب رقم الدورة أولاً', 'error'); return; }
+    document.querySelectorAll('.bulk-attach-course').forEach(inp => { if (!String(inp.value || '').trim()) inp.value = val; });
+    return;
+  }
+  if (e.target.closest('#bulk-attach-apply-pay-all')) {
+    const val = String((document.querySelector('#bulk-attach-pay-all') || {}).value || '1');
+    document.querySelectorAll('.bulk-attach-pay').forEach(sel => { sel.value = val; });
+    return;
+  }
+  if (e.target.id === 'bulk-attach-overlay') { arkkanBulkAttachClose(); return; }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.querySelector('#bulk-attach-overlay')?.classList?.contains('show')) arkkanBulkAttachClose();
+});
+
 /* ربط الحفظ + ملء الحقلين عند فتح التبويب */
 document.addEventListener('click', e => {
   const btn = e.target.closest('#btn-arkkan-save-creds');

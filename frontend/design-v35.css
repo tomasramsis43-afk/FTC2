@@ -208,7 +208,9 @@ body.dark-theme .geo-bg { opacity: .22; }
 body.dark-theme ::-webkit-scrollbar-thumb { background: #2a3a5c; background-clip: padding-box; }
 
 .app {
-  max-width: 1680px;
+  /* استخدام كامل عرض الشاشة: الصناديق تتمدد مع المساحة المتاحة */
+  max-width: none;
+  width: 100%;
   margin: 0 auto;
   padding: 14px 20px 64px;
 }
@@ -1032,6 +1034,8 @@ body.dark-theme .v35-view-chip { background: rgba(107, 149, 255, .12); border-co
     top: 6px;
   }
   header.top .brand { grid-area: brand; min-width: 0; }
+  header.top h1 { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  header.top .brand-sub { display: none; }
   header.top .topbar-user { grid-area: user; flex-wrap: wrap; justify-content: flex-end; row-gap: 6px; }
   header.top .topbar-user > * { flex: none; }
   #year-filter-wrap { flex: none; }
@@ -1102,7 +1106,8 @@ body.dark-theme .v35-view-chip { background: rgba(107, 149, 255, .12); border-co
   .page-head .page-head-actions { width: 100%; }
   .page-head .page-head-actions .btn { width: 100%; }
   .toolbar { flex-wrap: wrap; }
-  .toolbar input, .toolbar select { flex: 1 1 100%; }
+  .toolbar input[type="text"] { flex: 1 1 100%; }
+  .toolbar select { flex: 1 1 calc(50% - 6px); }
   .table-scroll { border-radius: 12px; }
   .modal { border-radius: 18px; }
   .dash2-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }

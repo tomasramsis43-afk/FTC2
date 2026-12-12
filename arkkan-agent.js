@@ -31,6 +31,10 @@
  *   POST /api/arkkan/submit-trainee { clientId, name, phone?, nationality?, credentials?: { user, pass } }
  *     ← يرفع "طلب متدرب" إلى بوابة الحقيبة (Traniee_Request.aspx) بعد تسجيل الدخول؛
  *       الاعتمادات من ARKKAN_USER/ARKKAN_PASS أو من جسم الطلب، ولا تُسجَّل أبداً.
+ *   POST /api/arkkan/attach-course { clientId, refNum, courseNumber, paymentType?, dryRun?, basesCreds }
+ *     ← يلحق المتدرب بدورة عبر «مهام مركز التثقيف» في منصة إدارة النظام:
+ *       استعلام بالهوية والرقم المرجعي → الحاق متدرب بدورة → اختيار الدورة
+ *       برقمها نصاً (مطابقة تامة) → طبيعة الدفع → حفظ.
  * ============================================================ */
 
 const http = require('http');
@@ -714,6 +718,284 @@ async function fetchBasesRefNum({ clientId, creds, reuseSession = false }) {
   } catch (e) {
     log.warn('fetchBasesRefNum(reuse): ' + (e.message || '').slice(0, 160));
     throw e;
+  }
+}
+
+/* ══════════════════════════════════════════════
+   إلحاق متدرب بدورة — «مهام مركز التثقيف» (Bases)
+   ── يستعلم بالهوية + الرقم المرجعي، ثم «الحاق متدرب بدورة»،
+      ثم يفتح «قائمة البيانات» ويختار الصف الذي رقم دورته مطابق
+      تماماً للرقم المكتوب (بحث نصي حر)، ويحدد طبيعة الدفع، ويحفظ.
+   ── dryRun=true: يتحقق من المسار كاملاً ويتوقف قبل «حفظ». ──
+   ══════════════════════════════════════════════ */
+const PAYMENT_NATURE_LABELS = {
+  '1': 'كاش', '3': 'ايداع بنكي', '7': 'نقاط البيع', '9': 'هدف',
+  '10': 'باقات المستوصفات', '11': 'ايداع بنك شركات',
+};
+
+/* انتظار شرط عام (دالة ترجع true/false) حتى انقضاء المهلة */
+async function _attachWaitUntil(fn, budgetMs, intervalMs = 300) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < budgetMs) {
+    try { if (await fn()) return true; } catch (e) {}
+    await wait(intervalMs);
+  }
+  return false;
+}
+
+/* انتظار ظهور إطار يطابق تعبيراً نمطياً */
+async function _attachWaitFrame(pg, re, budgetMs) {
+  let fr = null;
+  await _attachWaitUntil(() => {
+    fr = pg.frames().find(f => re.test(f.url()));
+    return !!fr;
+  }, budgetMs, 250);
+  return fr;
+}
+
+/* توحيد الأرقام العربية/الفارسية للمقارنة */
+function _attachDigits(v) {
+  return String(v == null ? '' : v)
+    .replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, d => String(d.charCodeAt(0) - 0x06F0));
+}
+
+async function _attachStudentToCourseOnce({ clientId, refNum, courseNumber, paymentType, creds, dryRun }) {
+  const user = String((creds && creds.user) || '').trim();
+  const pass = String((creds && creds.pass) || '');
+  if (!user || !pass) throw new Error('ضع بيانات حساب منصة إدارة النظام في تبويب «مزامنة أركان» أولاً');
+
+  const id = String(clientId || '').trim();
+  const ref = String(refNum || '').trim();
+  const course = String(courseNumber || '').trim().toUpperCase();
+  const pay = String(paymentType || '1').trim();
+  if (!id) throw new Error('لا يوجد رقم هوية لهذا المتدرب');
+  if (!course) throw new Error('اكتب رقم الدورة (مثال: FHD1040)');
+
+  const result = {
+    ok: false, dryRun: !!dryRun, clientId: id, courseNumber: course,
+    payment: pay, paymentLabel: PAYMENT_NATURE_LABELS[pay] || pay,
+    studentName: '', courseText: '', message: '', dialog: '',
+  };
+
+  let s = await basesSessionOpen({ user, pass });
+  let pg = s.pg;
+  // تأكد من أن الصفحة في حالة نظifa (MainPagewebsite) قبل المتابعة —
+  // جلسة قديمة (بعد حفظ/خطأ) قد تُبقي على صفحة منتهية الصلاحية.
+  if (!/MainPagewebsite/i.test(pg.url())) {
+    await basesSessionClose();
+    s = await basesSessionOpen({ user, pass });
+    pg = s.pg;
+  }
+
+  // 1) رابط وحدة «مهام مركز التثقيف» من قائمة المنصة (الرابط مشفّر/ديناميكي لكل جلسة)
+  let href = await pg.locator('#dvMenu a', { hasText: 'مهام مركز التثقيف' }).first()
+    .getAttribute('href').catch(() => '');
+  if (!href) {
+    href = await pg.evaluate(() => {
+      const a = [...document.querySelectorAll('a')];
+      const el = a.find(x => (x.innerText || '').indexOf('مهام مركز التثقيف') >= 0);
+      return el ? (el.getAttribute('href') || '') : '';
+    }).catch(() => '');
+  }
+  if (!href) throw new Error('رابط وحدة «مهام مركز التثقيف» غير موجود في القائمة — أعد المحاولة');
+
+  await pg.goto('https://arkkanapp.net/Bases/' + href, { waitUntil: 'domcontentloaded', timeout: cfg.TIMEOUT.LOGIN }).catch(() => {});
+  await wait(cfg.DELAY.PAGE_LOAD);
+
+  const fr = await _attachWaitFrame(pg, /frm8056_Students/i, cfg.DELAY.DETAILS_TIMEOUT + 10000);
+  if (!fr) throw new Error('نموذج «مهام مركز التثقيف» لم يُفتح — أعد المحاولة');
+  await fr.waitForSelector('#ctl00_Student_id_fltr_txtIdentityNo', { timeout: 15000 }).catch(() => {});
+
+  // 2) استعلام بالهوية + الرقم المرجعي
+  await fr.fill('#ctl00_Student_id_fltr_txtIdentityNo', id);
+  if (ref) await fr.fill('#ctl00_Student_id_fltr_Txt_ref', ref);
+  await fr.click('#ctl00_Student_id_fltr_btnConfirm');
+  await wait(cfg.DELAY.RESULT_TIMEOUT);
+
+  // لو الصفحة تحمل حقلاً مخفياً لمعرّف المتدرب، ننتظر امتلاءه (دلالة اكتمال البحث)
+  const hasEmpField = await fr.evaluate(() => !!document.querySelector('#ctl00_Student_id_txtEmpId')).catch(() => false);
+  if (hasEmpField) {
+    await _attachWaitUntil(() => fr.evaluate(() => {
+      const el = document.querySelector('#ctl00_Student_id_txtEmpId');
+      return !!el && String(el.value || '').trim().length > 0;
+    }).catch(() => false), 15000, 400);
+  }
+
+  // 3) «الحاق متدرب بدورة»
+  const attachBtn = await fr.$('#ctl00_btnAttach');
+  if (!attachBtn) throw new Error('زر «الحاق متدرب بدورة» غير موجود — تحقق من صلاحية الحساب');
+  await attachBtn.click();
+  const reg = await _attachWaitFrame(pg, /frm8030_Courses_Students/i, 25000);
+  if (!reg) throw new Error('صفحة «الحاق متدرب بدورة» لم تُفتح');
+  await reg.waitForSelector('#ctl00_Student_id_txtIdentityNo', { timeout: 15000 }).catch(() => {});
+
+  const stu = await reg.evaluate(() => {
+    const v = sel => { const el = document.querySelector(sel); return el ? String(el.value || '').trim() : ''; };
+    return { identity: v('#ctl00_Student_id_txtIdentityNo'), name: v('#ctl00_Student_id_txtName'), ref: v('#ctl00_Student_id_Txt_ref') };
+  }).catch(() => ({}));
+  if (_attachDigits(stu.identity) !== _attachDigits(id)) {
+    throw new Error('لم يتم العثور على المتدرب بهذه الهوية — تحقق من رقم الهوية والرقم المرجعي');
+  }
+  result.studentName = stu.name || '';
+
+  // 4) فتح «قائمة البيانات» واختيار الدورة برقمها فقط (مطابقة تامة لعمود رقم الدورة)
+  await reg.click('#search1');
+  const grid = await _attachWaitFrame(pg, /GridSearch\.aspx/i, 25000);
+  if (!grid) throw new Error('قائمة بيانات الدورات لم تُفتح');
+
+  const picked = await _attachWaitUntil(() => grid.evaluate((want) => {
+    const g = document.querySelector('#CtrlGridSearch_GridView1');
+    if (!g) return false;
+    const rows = [...g.querySelectorAll('tr')];
+    for (const tr of rows) {
+      const cells = [...tr.querySelectorAll('td')];
+      if (cells.length < 2) continue;
+      const num = String(cells[1].innerText || '').replace(/\s+/g, '').trim().toUpperCase();
+      if (num !== want) continue;
+      const radio = tr.querySelector('input[type=radio]');
+      if (!radio) continue;
+      radio.click();
+      return true;
+    }
+    return false;
+  }, course).catch(() => false), 25000, 700);
+  if (!picked) throw new Error('لم أجد دورة برقم ' + course + ' في قائمة البيانات — تأكد من رقم الدورة');
+
+  // 5) زر «إختيار» في نافذة قائمة البيانات (داخل الصفحة الرئيسية)
+  const main = pg.frames().find(f => /MainPagewebsite/i.test(f.url())) || pg.mainFrame();
+  const confirmed = await _attachWaitUntil(() => main.evaluate(() => {
+    const btns = [...document.querySelectorAll('button')];
+    const b = btns.find(x => (x.innerText || '').replace(/\s+/g, '').indexOf('إختيار') >= 0 && (x.offsetWidth || x.offsetHeight));
+    if (!b) return false;
+    b.click();
+    return true;
+  }).catch(() => false), 15000, 500);
+  if (!confirmed) throw new Error('زر «إختيار» في نافذة الدورات غير موجود');
+
+  // 6) التأكد من امتلاء «موعد الدورة» بعد الاختيار
+  const dateOk = await _attachWaitUntil(() => reg.evaluate(() => {
+    const d = document.querySelector('#ctl00_Courses_Dates_id_TextBox_Name');
+    return !!d && String(d.value || '').trim().length > 0;
+  }).catch(() => false), 25000, 500);
+  if (!dateOk) throw new Error('لم تُملأ بيانات موعد الدورة بعد الاختيار — أعد المحاولة');
+  result.courseText = await reg.evaluate(() => {
+    const d = document.querySelector('#ctl00_Courses_Dates_id_TextBox_Name');
+    return d ? String(d.value || '').trim() : '';
+  }).catch(() => '');
+
+  // 7) طبيعة الدفع
+  const paySet = await reg.evaluate((value) => {
+    const sel = document.querySelector('#ctl00_Payment_Nature');
+    if (!sel) return false;
+    if (![...sel.options].some(o => o.value === value)) return false;
+    sel.value = value;
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  }, pay).catch(() => false);
+  if (!paySet) throw new Error('تعذّر تحديد طبيعة الدفع في الصفحة');
+  result.paymentApplied = await reg.evaluate(() => {
+    const sel = document.querySelector('#ctl00_Payment_Nature');
+    return sel ? String(sel.value || '') : '';
+  }).catch(() => '');
+
+  // نتأكد أن زر «حفظ» موجود فعلاً قبل أي محاولة حفظ (وقبل وضع الاختبار الجاف)
+  const hasSaveBtn = await reg.evaluate(() => [...document.querySelectorAll('button')]
+    .some(x => (x.innerText || '').replace(/\s+/g, '').trim() === 'حفظ' && (x.offsetWidth || x.offsetHeight)))
+    .catch(() => false);
+  if (!hasSaveBtn) throw new Error('زر «حفظ» غير موجود في صفحة الإلحاق');
+
+  if (dryRun) {
+    result.ok = true;
+    result.message = 'تم التحقق من المسار كاملاً حتى قبل الحفظ — ' + (result.courseText || course);
+    log.info(`attach-course(dryRun): client=${maskId(id)} course=${course} — جاهز للحفظ`);
+    return result;
+  }
+
+  // 8) حفظ — مع التقاط أي رسالة (alert/confirm) أو إشعار داخلي
+  const dialogTexts = [];
+  const onDialog = async d => { try { dialogTexts.push(d.message()); await d.accept(); } catch (e) {} };
+  pg.on('dialog', onDialog);
+  try {
+    const clickedSave = await reg.evaluate(() => {
+      const btns = [...document.querySelectorAll('button')];
+      const b = btns.find(x => (x.innerText || '').replace(/\s+/g, '').trim() === 'حفظ' && (x.offsetWidth || x.offsetHeight));
+      if (!b) return false;
+      b.click();
+      return true;
+    }).catch(() => false);
+    if (!clickedSave) throw new Error('زر «حفظ» غير موجود في صفحة الإلحاق');
+
+    // ننتظر إما اختفاء صفحة الإلحاق، أو ظهور RunAlert/تنبيه في HTML (Arkkan يُرجع نفس
+    // الصفحة مع <script>window.onload = ... RunAlert('Danger', '...')</script>)
+    await _attachWaitUntil(async () => {
+      if (dialogTexts.length) return true;
+      const regNow = pg.frames().find(f => /frm8030_Courses_Students/i.test(f.url()));
+      if (!regNow) return true; // اختفت → نجاح محتمل
+      const html = await regNow.content().catch(() => '');
+      if (/RunAlert\s*\(\s*['"]Danger['"]/i.test(html) || /RunAlert\s*\(\s*['"]Error['"]/i.test(html)) return true;
+      if (/\balert\s*\(/.test(html) && /Danger|خطأ|يلزم|مسجّل|مسبقاً|مكرر/.test(html)) return true;
+      const toasty = await regNow.evaluate(() => {
+        const el = document.querySelector('.toastyDialog_msgContainer, .toastyDialog_msgMask, .toastyDialog_msg');
+        return el ? (el.innerText || '').trim() : '';
+      }).catch(() => '');
+      if (toasty) { result.dialog = toasty; return true; }
+      return false;
+    }, 25000, 700);
+  } finally {
+    pg.off('dialog', onDialog);
+  }
+
+  // استخراج رسالة RunAlert/alert من HTML (إن وُجدت)
+  const regNow = pg.frames().find(f => /frm8030_Courses_Students/i.test(f.url()));
+  let extractedMsg = dialogTexts.join(' | ').trim();
+  if (!extractedMsg && regNow) {
+    const html = await regNow.content().catch(() => '');
+    const m = html.match(/RunAlert\s*\(\s*['"][^'"]*['"]\s*,\s*['"]([^'"]*)['"]\s*\)/);
+    if (m && m[1]) extractedMsg = m[1].trim();
+    else {
+      const m2 = html.match(/alert\s*\(\s*['"]([^'"]*)['"]\s*\)/);
+      if (m2 && m2[1]) extractedMsg = m2[1].trim();
+    }
+  }
+  const stillReg = !!regNow;
+  const danger = /RunAlert\s*\(\s*['"]Danger['"]/i.test(regNow ? (await regNow.content().catch(() => '')) : '') ||
+                /RunAlert\s*\(\s*['"]Error['"]/i.test(regNow ? (await regNow.content().catch(() => '')) : '');
+
+  result.dialog = extractedMsg || result.dialog;
+  if (extractedMsg && /Danger|خطأ|يلزم|مسجّل|مسبقاً|مكرر|فشل/i.test(extractedMsg)) {
+    result.ok = false;
+    result.message = extractedMsg;
+  } else if (danger) {
+    result.ok = false;
+    result.message = extractedMsg || 'فشلت عملية الإلحاق في أركان';
+  } else if (extractedMsg) {
+    result.ok = true;
+    result.message = extractedMsg;
+  } else if (!stillReg) {
+    result.ok = true;
+    result.message = 'تم حفظ إلحاق المتدرب بالدورة';
+  } else {
+    result.ok = false;
+    result.message = 'لم تُؤكَّد نتيجة الحفظ — تحقق في أركان';
+  }
+  log.info(`attach-course: client=${maskId(id)} course=${course} pay=${pay} — ${result.message.slice(0, 80)}`);
+  return result;
+}
+
+async function attachStudentToCourse(opts) {
+  try {
+    return await _attachStudentToCourseOnce(opts);
+  } catch (e) {
+    // جلسة منتهية أو رابط وحدة غير متاح — نجدّد الجلسة ونعيد مرة واحدة
+    if (!/رابط وحدة|لم تُفتح|تسجيل الدخول|جلسة/i.test(e.message || '')) throw e;
+    log.warn('attach-course: إعادة المحاولة بعد تجديد الجلسة — ' + (e.message || '').slice(0, 120));
+    await basesSessionClose();
+    return await _attachStudentToCourseOnce(opts);
+  } finally {
+    // إغلاق الجلسة بعد كل محاولة (نجاح أو فشل) لتجنب تلوّث الحالة
+    // (صفحة منتهية الصلاحية / RunAlert) عند إعادة المحاولة أو العميل التالي.
+    await basesSessionClose();
   }
 }
 
@@ -1918,6 +2200,49 @@ const server = http.createServer(async (req, res) => {
           return sendJson(res, 429, { error: e.message });
         }
         const status = /playwright|chromium|متصفح/.test(e.message) ? 503 : 502;
+        return sendJson(res, status, { error: e.message });
+      }
+    }
+
+    // ── Attach Student to Course (إلحاق متدرب بدورة عبر «مهام مركز التثقيف») ──
+    if (url === '/api/arkkan/attach-course' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const idResult = validateClientId(body.clientId);
+      if (!idResult.valid) return sendJson(res, 400, { error: idResult.reason });
+
+      if (isProtectionActive()) {
+        return sendJson(res, 429, {
+          error: 'تم اكتشاف حماية خارجية — إيقاف مؤقت',
+          retryAfter: Math.round((_protectionUntil - Date.now()) / 1000),
+        });
+      }
+
+      try {
+        const basesCreds = (body && body.basesCreds) || {};
+        const courseNumber = String(body.courseNumber || '').trim();
+        if (!courseNumber) return sendJson(res, 400, { error: 'اكتب رقم الدورة (مثال: FHD1040)' });
+
+        await ensureInit();
+        const data = await _jobQueue.enqueue({
+          id: `attach-${idResult.value}-${Date.now()}`,
+          clientId: idResult.value,
+          action: 'attach-course',
+          fn: () => withTimeout(
+            attachStudentToCourse({
+              clientId: idResult.value,
+              refNum: String(body.refNum || '').trim(),
+              courseNumber,
+              paymentType: String(body.paymentType || '1'),
+              creds: { user: String(basesCreds.user || '').trim(), pass: String(basesCreds.pass || '') },
+              dryRun: body.dryRun === true || String(body.dryRun) === 'true',
+            }),
+            cfg.TIMEOUT.SUBMIT
+          ),
+        });
+        return sendJson(res, 200, data);
+      } catch (e) {
+        if (isProtectionError(e)) return sendJson(res, 429, { error: e.message });
+        const status = e.code === 'VALIDATION_FAILED' ? 400 : (/playwright|chromium|متصفح/.test(e.message) ? 503 : 502);
         return sendJson(res, status, { error: e.message });
       }
     }
