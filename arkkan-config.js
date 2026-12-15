@@ -141,6 +141,7 @@ module.exports = {
     TTL_MS:       parseInt(process.env.ARKKAN_CACHE_TTL_MS || '0', 10),
   },
 
-  /* ── CORS (للوكيل المحلي) ── */
+  /* ── CORS (للوكيل المحلي) — أصول إضافية مسموحة مفصولة بفواصل (واجهة Electron مسموحة دائماً).
+     مثال للنسخة السحابية: ARKKAN_CORS_ORIGIN=https://your-app.onrender.com ── */
   CORS_ORIGIN: process.env.ARKKAN_CORS_ORIGIN || 'http://127.0.0.1:17532',
 };
