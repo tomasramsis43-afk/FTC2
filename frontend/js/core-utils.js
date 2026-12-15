@@ -1015,54 +1015,6 @@ function _scanAutoLabelTables(root){
   });
 })();
 
-
-/* ============================================================
-   حالات فارغة وحالات خطأ موحّدة (بريف 2026-08 بند 15 و16)
-   ------------------------------------------------------------
-   دوال مساعدة عامة اختيارية — أي شاشة/موديول تقدر تستخدمها بدل
-   كتابة HTML الحالة الفارغة/الخطأ يدوياً من جديد. لا تستبدل أي
-   استخدام قائم لـ .empty-state (لسه شغال زي ما هو تماماً).
-   ============================================================ */
-function renderEmptyState(container, opts){
-  const el = typeof container === 'string' ? document.querySelector(container) : container;
-  if(!el) return;
-  const icon = (opts && opts.icon) || '📭';
-  const title = (opts && opts.title) || 'لا توجد بيانات بعد';
-  const hint = (opts && opts.hint) || '';
-  const actionLabel = opts && opts.actionLabel;
-  const onAction = opts && opts.onAction;
-  const btnId = 'empty-state-action-' + Math.random().toString(36).slice(2, 8);
-  el.innerHTML = `
-    <div class="empty-state">
-      <div class="big">${icon}</div>
-      <div class="empty-state-title">${escapeHtml(title)}</div>
-      ${hint ? `<div class="empty-state-hint">${escapeHtml(hint)}</div>` : ''}
-      ${actionLabel ? `<button type="button" class="btn btn-primary btn-sm" id="${btnId}">${escapeHtml(actionLabel)}</button>` : ''}
-    </div>`;
-  if(actionLabel && typeof onAction === 'function'){
-    document.getElementById(btnId)?.addEventListener('click', onAction);
-  }
-}
-
-function renderErrorState(container, opts){
-  const el = typeof container === 'string' ? document.querySelector(container) : container;
-  if(!el) return;
-  const title = (opts && opts.title) || 'حدث خطأ أثناء تحميل البيانات';
-  const detail = opts && opts.detail;
-  const onRetry = opts && opts.onRetry;
-  const btnId = 'error-state-retry-' + Math.random().toString(36).slice(2, 8);
-  el.innerHTML = `
-    <div class="error-state">
-      <div class="big">⚠️</div>
-      <div class="error-state-title">${escapeHtml(title)}</div>
-      ${typeof onRetry === 'function' ? `<button type="button" class="btn btn-ghost btn-sm" id="${btnId}">إعادة المحاولة</button>` : ''}
-      ${detail ? `<details><summary>تفاصيل تقنية (للمسؤول)</summary><div class="error-state-detail">${escapeHtml(String(detail))}</div></details>` : ''}
-    </div>`;
-  if(typeof onRetry === 'function'){
-    document.getElementById(btnId)?.addEventListener('click', onRetry);
-  }
-}
-
 /* ---------- أيقونات SVG محلية (بديل خط Material Symbols غير المُحمَّل) ---------- */
 const PULSE_ICON_PATHS = {
   person_add: '<circle cx="9" cy="8" r="3.2"></circle><path d="M3.5 20c0-3.3 2.5-5.5 5.5-5.5s5.5 2.2 5.5 5.5"></path><path d="M17 8h4M19 6v4"></path>',
@@ -1107,12 +1059,6 @@ function pulseIcon(name, size){
 function selectedFilterValues(sel){
   if(!sel) return [];
   return Array.from(sel.selectedOptions || []).map(o=>o.value).filter(v=>v!=='');
-}
-/* مطابقة "أو" داخل نفس الفلتر: لو مفيش أي اختيار محدد (يعني "الكل") يرجع true دايماً */
-function matchesMultiFilter(sel, value){
-  const vals = selectedFilterValues(sel);
-  if(!vals.length) return true;
-  return vals.includes(value);
 }
 /* يُستدعى من أي كود يصفّر/يغيّر اختيار فلتر متعدد برمجياً (زر "مسح الفلاتر" مثلاً) بدل تفاعل
    المستخدم المباشر مع القائمة — عشان يحدّث نص الزر الظاهر ليطابق التحديد الفعلي في الـ select

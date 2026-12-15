@@ -18,17 +18,6 @@ function pulseRelTime(ts){
   return new Date(Number(ts)).toLocaleDateString('ar');
 }
 
-/* آخر N يوم بصيغة YYYY-MM-DD (الأقدم أولاً) */
-function pulseLastNDates(n){
-  const out = [];
-  const t = new Date();
-  for(let i = n - 1; i >= 0; i--){
-    const d = new Date(t.getFullYear(), t.getMonth(), t.getDate() - i);
-    out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
-  }
-  return out;
-}
-
 const PULSE_ACT_META = {
   add:    { label:'إضافة', color:'var(--success)', icon:'add_circle' },
   edit:   { label:'تعديل', color:'var(--warning, #e0a72f)', icon:'edit' },

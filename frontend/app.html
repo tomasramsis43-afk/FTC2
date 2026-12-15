@@ -2420,14 +2420,6 @@
         </div>
       </div>
     </div>
-    <div class="panel" id="panel-app-update" >
-      <h3 style="margin:0 0 4px;">تحديث البرنامج</h3>
-      <p class="hint-info" style="font-size:13px; color:var(--text-muted); margin:0 0 12px;">لتحديث البرنامج إلى نسخة جديدة، اختر ملف <span class="mono">index.html</span> الخاص بالتحديث. سيتم استبدال النسخة الحالية بالكامل بالنسخة الجديدة تلقائياً، مع الاحتفاظ بنسخة احتياطية من النسخة القديمة قبل الاستبدال. <b>بياناتك المحفوظة (العملاء، الدورات، الحقائب، المالية...) لن تتأثر إطلاقاً</b> لأنها محفوظة بشكل منفصل تماماً عن ملف البرنامج نفسه. يمكنك أيضاً تصدير نسخة من ملف البرنامج الحالي (بكل التحديثات والاختصارات المضافة) لحفظها كأرشيف أو لتثبيتها على جهاز آخر.</p>
-      <input type="file" id="update-file-input" accept=".html,.htm" style="display:none;">
-      <button class="btn btn-gold btn-sm" id="btn-update-app">📥 اختيار ملف التحديث وتثبيته</button>
-      <button class="btn btn-ghost btn-sm" id="btn-export-app">📤 تصدير نسخة من البرنامج (index.html)</button>
-      <div id="update-status" class="hint hint-info" style="margin-top:10px; display:none;"></div>
-    </div>
     <div class="panel" id="panel-arkkan-creds">
       <h3 style="margin:0 0 4px;">بيانات اعتماد أركان</h3>
       <p class="hint-info" style="font-size:13px; color:var(--text-muted); margin:0 0 12px;">مستخدمة في تبويب "مزامنة أركان" — لرفع طلبات المتدربين وجلب الأرقام المرجعية عبر الوكيل المحلي.</p>
@@ -2538,9 +2530,6 @@
       <div style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border);">
         <b style="font-size:13px;">طابور تحميل الإيصالات (واحد وراء الآخر)</b>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:8px;">
-          <button type="button" class="btn btn-gold btn-sm" id="btn-receipts-backlog-settings" title="تحميل كل الإيصالات القديمة غير المحفوظة — واحداً وراء الآخر">📥 تحميل الإيصالات القديمة</button>
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-receipts-pause-settings" title="إيقاف الجلب بعد انتهاء الإيصال الحالي">⏸️ إيقاف الجلب</button>
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-receipts-resume-settings" title="استئناف طابور الجلب">▶️ تشغيل الجلب</button>
           <button type="button" class="btn btn-danger btn-sm" id="btn-receipts-stop-backlog-settings" title="إلغاء طلبات الإيصالات القديمة المنتظرة — الجديد يظل يعمل تلقائياً">⏹ إيقاف القديم</button>
         </div>
         <div id="arkkan-receipts-queue-status" class="hint hint-info" style="margin-top:8px;">جارٍ تهيئة فهرس الإيصالات...</div>
@@ -2839,11 +2828,6 @@
         <button class="btn btn-ghost btn-sm" id="btn-import-settings">⬆️ استيراد إعدادات</button>
         <input type="file" id="import-settings-input" accept=".json" style="display:none;">
       </div>
-    </div>
-    <div class="panel">
-      <h3>بيانات النظام</h3>
-      <p class="hint-info" style="font-size:13px; color:var(--text-muted);">جميع البيانات محفوظة بشكل خاص وتظهر فقط لك عند فتح هذا التطبيق. يمكنك تصدير نسخة CSV من تبويب "العملاء" في أي وقت للاحتفاظ بنسخة احتياطية.</p>
-      <button class="btn btn-danger btn-sm" id="btn-reset">حذف جميع البيانات</button>
     </div>
   </section>
 

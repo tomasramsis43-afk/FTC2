@@ -7,7 +7,6 @@ const { signToken, requireAuth, requireRole, resolveUserFromToken, hashPassword,
 const { addClient: addSseClient, removeClient: removeSseClient, canAcceptClient: sseCanAcceptClient } = require('../sse');
 const { authLimiter, licenseLimiter } = require('../rate-limiters');
 const { validateLicenseKey } = require('../license');
-const { alertAdmins } = require('../services/email');
 
 // تحديد الدولة/المدينة تقريبياً من عنوان IP، عبر خدمة ipwho.is المجانية (بدون مفتاح API).
 // best-effort بالكامل: أي فشل (شبكة/انتهاء مهلة/عنوان محلي) يُرجع null بهدوء دون كسر تسجيل
@@ -126,7 +125,6 @@ router.post('/api/auth/login', authLimiter, async (req, res) => {
     // قفل تلقائي مؤقت (بغض النظر عن IP المُستخدَم فى المحاولة الحالية) — يحمي من محاولة تخمين
     // موزّعة على عدة أجهزة/شبكات تتفادى rate limiting العادي المبني على IP وحده.
     if (user.locked_until && new Date(user.locked_until) > new Date()) {
-      const minutesLeft = Math.ceil((new Date(user.locked_until) - new Date()) / 60000);
       authRepo.recordLogin({ username: user.username, role: user.role || 'staff', ip: loginIp, device: loginDevice, success: false })
         .catch(e => console.error('تعذّر تسجيل محاولة دخول فاشلة:', e));
       return res.status(401).json({ error: 'بيانات الدخول غير صحيحة أو الحساب مقفل مؤقتاً، حاول بعد قليل' });
@@ -186,37 +184,23 @@ router.post('/api/auth/login', authLimiter, async (req, res) => {
     } catch (e) {
       console.error('تعذّر جلب آخر عملية دخول سابقة أو التحقق من الجهاز:', e);
     }
-    // فحص هل عنوان IP الحالي سبق له دخول ناجح لهذا الحساب — "غير متعارف عليه خارجي" يعني IP لم يُسجَّل من قبل
-    let isNewIp = false;
-    try {
-      if (lastLogin && loginIp) {
-        const ipSeen = await authRepo.ipSeen(user.username, loginIp);
-        isNewIp = !ipSeen;
-      }
-    } catch (e) {
-      console.error('تعذّر التحقق من عنوان IP:', e);
-    }
-    // تحديد دولة/مدينة الدخول الحالي — لا نؤخر الاستجابة به، نُشغّله في الخلفية
-    let currentGeo = null;
+    // تحديد دولة/مدينة الدخول الحالي (مهلة قصوى 2.5 ثانية داخل geolocateIp). كان يُنفَّذ بعد إرسال
+    // الاستجابة، فكان geoAlert يصل للواجهة null دائماً ولا يظهر تنبيه «دولة غير معتادة» أبداً.
+    // الدولة المعتادة تُقرأ قبل تسجيل الدخول الحالي في السجل حتى لا يحتسب نفسه.
     let geoAlert = null;
-    const geoPromise = geolocateIp(loginIp).catch(()=>null);
+    const geo = await geolocateIp(loginIp).catch(() => null);
+    if (geo && geo.country) {
+      try {
+        const usual = await authRepo.usualCountry(user.username);
+        if (usual && usual !== geo.country) geoAlert = { country: geo.country, city: geo.city, usualCountry: usual };
+      } catch (e) { /* best-effort */ }
+    }
     const token = signToken(user);
     // نجاح كامل: تصفير عداد المحاولات الفاشلة وأي قفل مؤقت قائم لهذا الحساب.
     authRepo.resetFailedLogin(user.id)
       .catch(e => console.error('تعذّر تصفير عداد المحاولات الفاشلة:', e));
-    // تسجيل الدخول + تحديد الدولة يتم في الخلفية بدون تأخير الاستجابة
-    geoPromise.then(async g => {
-      currentGeo = g;
-      if (g && g.country) {
-        authRepo.usualCountry(user.username)
-          .then(r => {
-            const usual = r;
-            if (usual && usual !== g.country) geoAlert = { country: g.country, city: g.city, usualCountry: usual };
-          }).catch(() => {});
-      }
-      authRepo.recordLogin({ username: user.username, role: user.role || 'staff', ip: loginIp, device: loginDevice, success: true, country: g?.country || null, city: g?.city || null })
-        .catch(e => console.error('تعذّر تسجيل عملية الدخول في السجل:', e));
-    });
+    authRepo.recordLogin({ username: user.username, role: user.role || 'staff', ip: loginIp, device: loginDevice, success: true, country: geo?.country || null, city: geo?.city || null })
+      .catch(e => console.error('تعذّر تسجيل عملية الدخول في السجل:', e));
     // نُرجع username و role صراحة في جسم الاستجابة، لأن الواجهة أصبحت تعتمد عليهما
     // مباشرة لتحديد صلاحيات المستخدم (admin/staff)، بدلاً من أي قائمة محلية داخل البرنامج.
     // الاستجابة تُرسل فوراً — بدون الانتظار في استعلام الأنشطة المشتبكة للمدراء.
@@ -230,43 +214,14 @@ router.post('/api/auth/login', authLimiter, async (req, res) => {
       newDeviceAlert: isNewDevice,
       geoAlert,
     });
-    // تنبيه إيميل فقط للدخول غير المتعارف عليه (خارجي جديد): إذا كان الجهاز أو عنوان IP أو الدولة جديداً
-    // — لو الجهاز/IP مسجّل من قبل لا يُرسل إشعار. best-effort: لا يُبطئ الاستجابة ولا يفشل الدخول.
-    if (isNewDevice || isNewIp || geoAlert) {
-      const reasonLines = [
-        isNewDevice ? '<li>تسجيل دخول من جهاز/متصفح لم يُستخدم من قبل مع هذا الحساب</li>' : '',
-        isNewIp ? `<li>تسجيل دخول من عنوان IP جديد غير مسجّل لهذا الحساب (${loginIp || 'غير معروف'})</li>` : '',
-        geoAlert ? `<li>تسجيل دخول من دولة غير معتادة (${geoAlert.country || 'غير معروفة'}) بينما المعتاد هو ${geoAlert.usualCountry}</li>` : '',
-      ].filter(Boolean).join('');
-      // تم تعطيل إيميل "دخول غير متعارف عليه" بناءً على طلب صريح (تعطيل كل الإيميلات عدا
-      // إضافة عميل جديد + الحركات المالية + التقارير). لم يُحذف الكود، فقط عُطِّل.
-      // alertAdmins(
-      //   `دخول غير متعارف عليه للحساب "${user.username}"`,
-      //   `<p>تم رصد دخول غير متعارف عليه للحساب <b>${user.username}</b> (${user.role || 'staff'}):</p>
-      //    <ul>${reasonLines}</ul>
-      //    <p style="color:#888; font-size:13px;">IP: ${loginIp || 'غير معروف'} — الوقت: ${new Date().toLocaleString('ar-EG')}</p>`
-      // ).catch(() => {});
-    }
-    // تنبيه استباقي للأدمن: لو فيه نشاط مشبوه (محاولات دخول مشبوهة) حصل منذ آخر مرة راجع
-    // فيها شاشة "سجل الدخول"، نُرجعه على شاشة الإعدادات — لا نُبطئ تسجيل الدخول بفحصه
-    // مباشرة في استجابة التركيب. يعمل الاستعلام وتحديث last_login_history_seen_at في الخلفية.
-    setImmediate(() => {
-      if ((user.role || 'staff') === 'admin') {
-        const since = user.last_login_history_seen_at || new Date(Date.now() - 24 * 3600 * 1000);
+    // تحديث وقت آخر مراجعة الأدمن لسجل الدخول (في الخلفية — لا يُبطئ الاستجابة).
+    // (أُزيل إيميلا «دخول غير متعارف عليه» و«محاولات فاشلة متكررة» — كانا معطّلين بطلب صريح.)
+    if ((user.role || 'staff') === 'admin') {
+      setImmediate(() => {
         authRepo.markHistorySeenById(user.id)
           .catch(e => console.error('تعذّر تحديث وقت آخر مراجعة لسجل الدخول:', e));
-        authRepo.suspiciousActivitySince(since)
-          .then(r => {
-            // نُرسل إيميلاً فقط لو فيه صفوف جديدة فعلاً (تُكتشف أول مرة بعد هذا الدخول تحديداً)،
-            // لتفادي إرسال نفس التنبيه بالإيميل مع كل دخول أدمن جديد طول ما نفس المحاولات قائمة.
-            // تم تعطيل إيميل "محاولات دخول فاشلة متكررة" بناءً على طلب صريح. لم يُحذف الكود، فقط عُطِّل.
-            // if (r.length > 0) {
-            //   const rows = r.map(x => `<li>${x.username} من ${x.ip_address || 'IP غير معروف'} — ${x.failed_count} محاولة فاشلة</li>`).join('');
-            //   alertAdmins('محاولات دخول فاشلة متكررة', `<p>تم رصد محاولات دخول فاشلة متكررة:</p><ul>${rows}</ul>`).catch(() => {});
-            // }
-          }).catch(e => console.error('تعذّر فحص النشاط المشبوه:', e));
-      }
-    });
+      });
+    }
   } catch (e) {
     console.error(e);
     res.status(500).json({ error: 'خطأ في الخادم' });

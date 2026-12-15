@@ -61,13 +61,6 @@ async function deviceSeen(username, deviceInfo) {
   );
   return r.rows.length > 0;
 }
-async function ipSeen(username, ip) {
-  const r = await pool.query(
-    `SELECT 1 FROM login_history WHERE username = $1 AND success = true AND ip_address = $2 LIMIT 1`,
-    [username, ip]
-  );
-  return r.rows.length > 0;
-}
 async function usualCountry(username) {
   const r = await pool.query(
     `SELECT country FROM login_history WHERE username=$1 AND success=true AND country IS NOT NULL GROUP BY country ORDER BY COUNT(*) DESC LIMIT 1`,
@@ -79,18 +72,6 @@ async function loginHistory(limit = 300) {
   const r = await pool.query(
     'SELECT username, role, ip_address, device_info, logged_in_at, success FROM login_history ORDER BY logged_in_at DESC LIMIT $1',
     [limit]
-  );
-  return r.rows;
-}
-async function suspiciousActivitySince(since) {
-  const r = await pool.query(
-    `SELECT username, ip_address, COUNT(*)::int AS failed_count, MAX(logged_in_at) AS last_attempt
-     FROM login_history
-     WHERE success = false AND logged_in_at > $1
-     GROUP BY username, ip_address
-     HAVING COUNT(*) >= 3
-     ORDER BY failed_count DESC`,
-    [since]
   );
   return r.rows;
 }
@@ -254,8 +235,8 @@ async function seedUpsertUser({ username, hash, displayName, role }) {
 
 module.exports = {
   setTotpPendingSecret, getTotpPendingSecret, enableTotp, getPasswordHash, disableTotp, getTotpEnabled,
-  recordLogin, lastSuccessfulLogin, deviceSeen, ipSeen, usualCountry, loginHistory,
-  suspiciousActivitySince, suspiciousLastHour,
+  recordLogin, lastSuccessfulLogin, deviceSeen, usualCountry, loginHistory,
+  suspiciousLastHour,
   findByUsername, listUsers, listReceptionUsers, createOrUpdateUser, deleteUser,
   logoutUser, forceLogout, toggleActive, markHistorySeen, markHistorySeenById,
   incrementFailedLogin, resetFailedLogin,

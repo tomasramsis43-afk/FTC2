@@ -22,8 +22,8 @@
 
 const { chromium } = require('playwright');
 const cfg = require('./arkkan-config');
-const { log, maskId, mask, ProtectionError, TimeoutError, FrameError, NoDataError, isRetryableError, isProtectionError } = require('./arkkan-logger');
-const { wait, randomDelay, JOB_STATUS, withRetry, snapshotFrames, findNewFrame, waitForStable, isolateClientState, validateClientId, validateReferNum, dateKey, normalizeDate } = require('./arkkan-utils');
+const { log, maskId, ProtectionError, FrameError, isRetryableError, isProtectionError } = require('./arkkan-logger');
+const { wait, randomDelay, JOB_STATUS, withRetry, snapshotFrames, findNewFrame, isolateClientState, validateClientId, validateReferNum, dateKey, normalizeDate } = require('./arkkan-utils');
 
 /* ── بيانات الاعتماد من Environment ──
    لا تضع أي كلمة مرور في الكود أبداً */
@@ -39,7 +39,6 @@ if (!FTC2_USER || !FTC2_PASS) {
 }
 
 const ARKKAN_URL = cfg.ARKKAN_URL;
-const ARKKAN_DOCBASE = cfg.ARKKAN_DOCBASE;
 const HEADLESS = cfg.HEADLESS;
 const DETAILS_FRAME_PATTERN = /Arkan\/frm8157/;
 const DOCUMENTS_FRAME_PATTERN = /\/Documents\//;

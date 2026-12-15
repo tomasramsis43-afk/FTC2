@@ -3,7 +3,7 @@ function allTimeTotals(){
   const income = vaultTx.filter(t=>t.type==='in' && vaultTxCountsTowardBalance(t)).reduce((s,t)=>s+num(t.amount),0);
   const expense = vaultTx.filter(t=>t.type==='out' && vaultTxCountsTowardBalance(t)).reduce((s,t)=>s+num(t.amount),0);
   const totalRemaining = clients.filter(c=>!c.suspended && !c.cancelled).reduce((s,c)=>s+remaining(c),0);
-  const {purchasedQty, spentBulk} = bagStockTotals();
+  const {spentBulk} = bagStockTotals();
   const purchasedBuy = clients.filter(c=>c.bagSource==='buy' && c.bagStatus==='purchased' && !c.suspended);
   const spentDirect = purchasedBuy.reduce((s,c)=>s+num(c.bagPrice),0);
   const bagSpent = spentBulk + spentDirect;
@@ -1374,7 +1374,7 @@ function renderJournalTable(){
 function renderAccounting(){
   if(!$('#view-accounting')) return;
   populateAccYearSelect();
-  const { year, period, from, to, asOf } = accSelectedRange();
+  const { year, from, to, asOf } = accSelectedRange();
   $('#acc-period-label').textContent = `الفترة المعروضة: من ${formatDateDisplay(from)} إلى ${formatDateDisplay(to)}`;
   const bs = buildBalanceSheet(asOf);
   const incomeStmt = renderIncomeStatementTable(from, to);

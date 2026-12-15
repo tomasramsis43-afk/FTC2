@@ -142,14 +142,6 @@ async function cleanRejectedClientRecords() {
   return r.rowCount;
 }
 
-// حذف عميل واحد (مع شرط عزل حسب الدور — يتم تمريره باسمول عبر whereClause)
-async function clientDelete(id, whereClause, params) {
-  let sql = 'DELETE FROM client_records WHERE id = $1';
-  const allParams = [id];
-  if (whereClause) { sql += ' ' + whereClause; allParams.push(...params); }
-  await pool.query(sql, allParams);
-}
-
 // حذف ذرّي بفحص نسخة لغير منفصل (check-then-act داخل معاملة واحدة FOR UPDATE):
 // يُقفَل صف السجل أولاً، يُقارَن رقمة النسخة المتوقَّعة (إن وُجدت) بنفس القفل، ثم يُختبر
 // شرط السماح (allowFor) على بيانات الصف المقفول — فتُحسم تعارضات PUT/DELETE المتزامنة
@@ -320,14 +312,6 @@ async function recordApprove(collection, id) {
   return r.rows[0] || null;
 }
 
-// حذف سجل عام واحد (مع شرط عزل)
-async function recordDelete(collection, id, whereClause, params) {
-  let sql = 'DELETE FROM collection_records WHERE collection = $1 AND id = $2';
-  const allParams = [collection, id];
-  if (whereClause) { sql += ' ' + whereClause; allParams.push(...params); }
-  await pool.query(sql, allParams);
-}
-
 // حذف عدة سجلات عامة دفعة واحدة (مع شرط عزل) — يرجع عدد الصفوف المحذوفة فعلياً بعد تطبيق شرط العزل
 async function recordBulkDelete(collection, ids, whereClause, params) {
   let sql = 'DELETE FROM collection_records WHERE collection = $1 AND id = ANY($2::text[])';
@@ -402,7 +386,7 @@ async function recordPrunePreview(collection, olderThanDays) {
 async function bulkMigrate({ tableConfig, records, username, origin, status, guardSql, guardParams, requestId }) {
   const client = await pool.connect();
   try {
-    const { clientTable, collection, gated, isClientCollection } = tableConfig;
+    const { clientTable, collection, isClientCollection } = tableConfig;
     // نفس الحمولة بالضبط التي كانت تُبنى قبل (المعرّف/enc/نسخة معروفة/[رقم هوية]/[requestId])
     // — الفرق الوحيد أنها الآن تُدرَج في جدول حقيقي مفهرس بدل جدول مُشتق بلا فهرس.
     const payload = JSON.stringify(records.map(r => {
@@ -545,9 +529,9 @@ module.exports = {
   validateWhereParams,
   clientRecords, clientVersionPairs, clientAggVersion, clientIdPairs,
   clientRecordMetaFor, clientUpsert, clientApprove, clientReject,
-  clientDelete, clientBulkDelete, clientDeleteAll, cleanRejectedClientRecords,
+  clientBulkDelete, clientDeleteAll, cleanRejectedClientRecords,
   recordsByCollection, recordVersionPairs, pendingRecordsAll, recordMetaFor,
-  recordUpsert, recordApprove, recordDelete, recordBulkDelete, recordDeleteAll,
+  recordUpsert, recordApprove, recordBulkDelete, recordDeleteAll,
   recordPrune, recordPrunePreview, bulkMigrate, CLIENTS_TABLE_CONFIG, RECORDS_TABLE_CONFIG,
   recordsVersions, deleteAtomic,
 };
