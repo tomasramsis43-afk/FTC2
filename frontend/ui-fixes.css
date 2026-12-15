@@ -192,3 +192,12 @@ html[lang="en"] .table-wrap:has(> table > tbody:empty)::after { content: "No dat
 }
 .ux-jump button:hover { border-color: var(--brand-primary, #2f6bff); color: var(--text); }
 @media (max-width: 1050px) { .ux-jump { top: 8px; } }
+
+/* ===== English (LTR) layout ===== */
+/* زر الحركة المالية العائم: في الاتجاه اللاتيني يتحرك لليمين حتى لا يغطي الشريط الجانبي */
+html[dir="ltr"] .fab-quickadd { left: auto !important; right: 24px !important; }
+@media (max-width: 760px){ html[dir="ltr"] .fab-quickadd { right: 16px !important; } }
+html[lang="en"] nav.tabs:not(.collapsed) .nav-collapse-toggle::after { content: "Collapse menu"; }
+html[dir="ltr"] .table-scroll:has(> table > tbody:empty)::after { direction: ltr; }
+/* أرقام عربية-هندية مع نص لاتيني: نفس الخط */
+html[lang="en"] body { font-feature-settings: "tnum" 1; }

@@ -150,7 +150,8 @@ test('d2Delta: اتجاه ونسبة التغيّر وحالة "جديد" عند
   assert.match(c.d2Delta(150, 100, 'أمس'), /50%/);
   assert.match(c.d2Delta(50, 100, 'أمس'), /down/);
   assert.match(c.d2Delta(5, 0, 'أمس'), /جديد/);
-  assert.match(c.d2Delta(0, 0, 'أمس'), /flat/);
+  assert.match(c.d2Delta(100, 100, 'أمس'), /flat/);
+  assert.strictEqual(c.d2Delta(0, 0, 'أمس'), ''); // لا بيانات في الفترتين ← بلا شارة
 });
 
 /* ---------------- renderDashboardV2: صلاحيات + دخان ---------------- */
@@ -168,6 +169,7 @@ function renderWith(canMoney){
     canAccessView: v => canMoney,
     balanceOf: () => 1000,
     balanceOfAsOf: () => 1000,
+    isLowLiquidity: (liquid, threshold) => threshold > 0 && liquid < threshold,
     todayISO: () => new Date().toISOString().slice(0, 10),
     getEffectiveSessions: () => [],
     groupClientsByCourseNumber: () => new Map(),

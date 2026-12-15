@@ -711,7 +711,7 @@ nav.tabs button {
   font-weight: 500;
   cursor: pointer;
   color: var(--sidebar-text);
-  text-align: right;
+  text-align: start;
   white-space: nowrap;
   transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease, border-color 0.15s ease;
   position: relative;
@@ -1084,7 +1084,7 @@ nav.tabs.collapsed button[data-view]:not(.active):hover svg {
   align-items: center;
   gap: 10px;
   width: 100%;
-  text-align: right;
+  text-align: start;
   border: none;
   background: transparent;
   padding: 9px 10px;
@@ -2026,7 +2026,7 @@ tbody tr.paid .sticky-col {
 }
 
 thead th {
-  text-align: right;
+  text-align: start;
   font-size: 10.5px;
   color: var(--text-muted);
   font-weight: 700;
@@ -2232,7 +2232,7 @@ tbody tr:hover {
 .row-menu-panel .btn {
   width: 100%;
   justify-content: flex-start;
-  text-align: right;
+  text-align: start;
   white-space: nowrap;
 }
 
@@ -4898,7 +4898,7 @@ body.dark-theme .doc-paper { background: #201a10; color: #f3ead8; }
 
 .doc-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .doc-table th {
-  text-align: right;
+  text-align: start;
   padding: 5px 7px;
   border-bottom: 1.5px solid var(--border);
   font-size: 11px;
@@ -5803,7 +5803,7 @@ body.dark-theme .geo-bg { opacity: .8; }
   top: 0;
   z-index: 1;
   background: var(--surface-solid, var(--surface-alt));
-  text-align: right;
+  text-align: start;
   font-weight: 800;
   font-size: 12px;
   color: var(--text-muted);
@@ -8097,7 +8097,7 @@ body.dark-theme .pro-avatar { color: var(--brand-primary-bright); }
   max-width: none;
   font-size: 12px;
   line-height: 1.45;
-  text-align: right;
+  text-align: start;
 }
 /* حشو أفقي أضيق قليلاً داخل صناديق أركان فقط حتى يتّسع نص الموعد
    في سطر واحد دون أن يختفي عمود «الحالة» خارج نافذة الجدول */
@@ -8594,7 +8594,7 @@ body.dark-theme .pro-avatar { color: var(--brand-primary-bright); }
   color: var(--navy);
   font-size: 12px;
   font-weight: 700;
-  text-align: right;
+  text-align: start;
   padding: 9px 10px;
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
@@ -8692,7 +8692,7 @@ body.dark-theme .pro-avatar { color: var(--brand-primary-bright); }
   color: var(--text-muted);
   font-size: 11px;
   font-weight: 700;
-  text-align: right;
+  text-align: start;
   padding: 6px 8px;
   border-bottom: 1px solid var(--border);
 }
