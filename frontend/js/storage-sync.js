@@ -656,6 +656,8 @@ async function serverFetch(path, options = {}) {
   const { timeout = 60000, ...fetchOptions } = options || {};
   const controller = new AbortController();
   const timer = setTimeout(()=> controller.abort(), timeout);
+  // هل كانت هناك جلسة فعلاً وقت الطلب؟ (لنفرّق بين «انتهت الجلسة» و«لم يسجَّل الدخول بعد»)
+  const hadSession = !!SERVER_AUTH_TOKEN;
   try{
     const res = await fetch(API_BASE + path, {
       ...fetchOptions,
@@ -671,7 +673,14 @@ async function serverFetch(path, options = {}) {
       SERVER_AUTH_TOKEN = null;
       try { sessionStorage.removeItem('serverAuthToken'); } catch (e) { console.error('[StorageSync] Failed to clear serverAuthToken:', e); }
       try{ if(typeof disconnectRealtimeEvents==='function') disconnectRealtimeEvents(); }catch(e){}
-      showServerLoginScreen('انتهت صلاحية الجلسة، يرجى تسجيل الدخول مجدداً');
+      if(hadSession){
+        showServerLoginScreen('انتهت صلاحية الجلسة، يرجى تسجيل الدخول مجدداً');
+      }else{
+        // طلب مبكر قبل تسجيل الدخول (وحدات تقرأ بياناتها عند التحميل): ليست جلسة منتهية.
+        // كانت تعرض «انتهت صلاحية الجلسة» عند كل فتح للبرنامج، وتعيد ملء نموذج الدخول أثناء الكتابة.
+        const loginEl = document.getElementById('server-login-screen');
+        if(loginEl && getComputedStyle(loginEl).display === 'none') showServerLoginScreen(null);
+      }
       throw new Error('غير مصرَّح — يرجى تسجيل الدخول');
     }
     return res;
