@@ -21,6 +21,7 @@ const STATIC_ASSETS = [
   '/app.html',
   '/styles.css',
   '/design-v35.css',
+  '/ui-fixes.css',
   '/js/design-v35.js',
   '/js/page-heads.js',
   '/manifest.json',

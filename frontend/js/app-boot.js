@@ -500,6 +500,44 @@ async function fillSavedLogin(){
 }
 fillSavedLogin();
 
+/* كلمة المرور الافتراضية (123456) لحساب نسخة سطح المكتب معروفة لأي أحد — بعد أول دخول بها نطلب
+   تغييرها فوراً. يمكن التأجيل، وسيُطلب مجدداً في الدخول التالي ما دامت لم تتغيّر. */
+const DEFAULT_LOCAL_PASSWORD = '123456';
+async function promptDefaultPasswordChange(uname, loginData){
+  if(normalizeRole(SERVER_AUTH_ROLE) !== 'admin') return;
+  // لا نفتح الحوار فوق معالج الترحيب (أول تشغيل) — ننتظر حتى يُغلق.
+  const ob = document.getElementById('onboarding-overlay');
+  if(ob && ob.classList.contains('show')){ setTimeout(()=> promptDefaultPasswordChange(uname, loginData), 800); return; }
+  const newPass = await customPrompt('أنت تستخدم كلمة المرور الافتراضية (123456) وهي معروفة للجميع. اختر كلمة مرور جديدة (6 أحرف على الأقل) لحماية بيانات المركز:', { title:'🔒 غيّر كلمة المرور الافتراضية', placeholder:'كلمة المرور الجديدة', inputType:'password' });
+  if(newPass === null) { showToast('تذكير: غيّر كلمة المرور الافتراضية من الإعدادات ← المستخدمون'); return; }
+  if(newPass.length < 6 || newPass === DEFAULT_LOCAL_PASSWORD){ showToast('كلمة المرور يجب ألا تقل عن 6 أحرف وأن تختلف عن 123456'); return promptDefaultPasswordChange(uname, loginData); }
+  const confirmPass = await customPrompt('أعد كتابة كلمة المرور الجديدة للتأكيد:', { title:'تأكيد كلمة المرور', inputType:'password' });
+  if(confirmPass === null) return;
+  if(confirmPass !== newPass){ showToast('كلمتا المرور غير متطابقتين — حاول مرة أخرى'); return promptDefaultPasswordChange(uname, loginData); }
+  try{
+    let email;
+    try{
+      const lr = await fetch(API_BASE + '/api/users', { headers:{ Authorization:'Bearer ' + SERVER_AUTH_TOKEN } });
+      const ld = await lr.json();
+      const me = (ld.users || []).find(u => u.username === uname);
+      if(me && me.email) email = me.email;
+    }catch(e){}
+    const displayName = (loginData && loginData.user && loginData.user.displayName) || uname;
+    const res = await fetch(API_BASE + '/api/users', {
+      method:'POST',
+      headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + SERVER_AUTH_TOKEN },
+      body: JSON.stringify({ username: uname, password: newPass, displayName, role: SERVER_AUTH_ROLE, email }),
+    });
+    const data = await res.json().catch(()=>({}));
+    if(!res.ok) throw new Error(data.error || 'تعذّر تغيير كلمة المرور');
+    // تغيير كلمة المرور يُبطل الجلسات القديمة — نسجّل الدخول من جديد بالكلمة الجديدة بصمت.
+    await serverLogin(uname, newPass);
+    showToast('✅ تم تغيير كلمة المرور');
+  }catch(e){
+    showToast(e.message || 'تعذّر تغيير كلمة المرور');
+  }
+}
+
 $('#server-login-form')?.addEventListener('submit', async e=>{
   e.preventDefault();
   const btn = e.target.querySelector('button[type="submit"]');
@@ -530,6 +568,7 @@ $('#server-login-form')?.addEventListener('submit', async e=>{
     // رسالة ترحيب حسب توقيت اليوم، باسم المستخدم الظاهر إن وُجد
     const displayName = (loginData && loginData.user && loginData.user.displayName) || uname;
     showToast(`${arabicTimeGreeting()} يا ${displayName} 👋`);
+    if(IS_DESKTOP_LOCAL && upass === DEFAULT_LOCAL_PASSWORD) setTimeout(()=> promptDefaultPasswordChange(uname, loginData), 600);
     // آخر دخول ناجح سابق لهذا الحساب + تنبيه لو هذا أول دخول من هذا الجهاز تحديداً (لرصد أي
     // دخول غريب) — تُعرض كرسالة تالية بعد رسالة الترحيب (showToast تعرض رسالة واحدة فقط فى
     // كل مرة وتستبدل أي رسالة سابقة لسه ظاهرة، فنؤجلها قليلاً بدل استبدال الترحيب فوراً).

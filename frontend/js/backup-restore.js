@@ -831,13 +831,14 @@ function customConfirm(message, title){
   });
 }
 // بديل prompt(): يرجع Promise<string|null>. إن كان required=true فالحقل إلزامي (لا يُغلق إلا بقيمة أو بالإلغاء)
-function customPrompt(message, {title, required=false, placeholder=''}={}){
+function customPrompt(message, {title, required=false, placeholder='', inputType='text'}={}){
   return new Promise(resolve=>{
     _customDialogResolve = v=> resolve(v===null || v===undefined ? null : v);
     $('#custom-dialog-title').textContent = title || 'إدخال';
     $('#custom-dialog-message').textContent = message;
     const input = $('#custom-dialog-input');
     input.style.display = 'block';
+    input.type = inputType;
     input.value = '';
     input.placeholder = placeholder;
     input.dataset.required = required ? '1' : '0';

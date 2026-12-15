@@ -1,0 +1,21 @@
+/* ============================================================================
+   ui-fixes.css — إصلاحات الواجهة وتجربة الاستخدام (تُحمَّل بعد كل ملفات التنسيق).
+   كل قاعدة هنا تصحّح مشكلة محدّدة موثّقة بتعليق بجانبها.
+   ============================================================================ */
+
+/* مربعات الاختيار داخل .field كانت ترث min-height/padding حقول النص فتظهر ككبسولة طويلة فارغة */
+.field input[type="checkbox"],
+.field input[type="radio"],
+.toolbar input[type="checkbox"],
+.toolbar input[type="radio"],
+.login-box .field input[type="checkbox"] {
+  min-height: 0;
+  padding: 0;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  box-shadow: none;
+}
+.field input[type="radio"], .toolbar input[type="radio"] { border-radius: 50%; }
+.login-box .field input[type="checkbox"] { background: transparent; border: 1.5px solid var(--auth-text-dim); }
+.login-box .field input[type="checkbox"]:checked { background: var(--auth-cyan); border-color: var(--auth-cyan); }
