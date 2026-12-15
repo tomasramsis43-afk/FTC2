@@ -183,7 +183,10 @@ test('B3: مسار تعديل الحركة المالية يستدعي bumpVault
   // فرع التعديل: if(editingVaultId){ ... vaultTx[idx] = {...}; ... bumpVaultVersion();
   // (منذ إصلاح "إظهار النجاح قبل اكتمال الحفظ" أصبح toast النجاح بعد saveVaultTx() خارج الفرع
   // عمداً — يبقى الشرط الجوهري أن bumpVaultVersion() يُستدعى داخل فرع if(editingVaultId))
-  const editBranch = src.match(/if\(editingVaultId\)\{\s*const idx = vaultTx\.findIndex\(x=>x\.id===editingVaultId\);[\s\S]{0,2000}?bumpVaultVersion\(\)/);
+  // فرع التعديل صار يحتوي أيضاً منطق «نقل دفعة التسجيل لعميل آخر» قبل التعديل العادي، فنتحقق من
+  // وجود الفرع نفسه ثم من أن التعديل العادي (vaultTx[idx] = {...vaultTx[idx], ...data}) يتبعه bumpVaultVersion().
+  assert.match(src, /if\(editingVaultId\)\{\s*(?:const|let) idx = vaultTx\.findIndex\(x=>x\.id===editingVaultId\);/);
+  const editBranch = src.match(/vaultTx\[idx\] = \{\.\.\.vaultTx\[idx\], \.\.\.data\};[\s\S]{0,2000}?bumpVaultVersion\(\)/);
   assert.ok(editBranch, 'فرع التعديل في submit handler يستدعي bumpVaultVersion() لإبطال كاش الرصيد');
 });
 

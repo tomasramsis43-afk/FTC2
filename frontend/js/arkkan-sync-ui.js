@@ -3048,7 +3048,7 @@ async function arkkanBulkAttachRun(items) {
   const errDetail = failMsgs.length ? ` | ${failMsgs.slice(0, 2).join(' ; ').slice(0, 180)}` : '';
   showToast(`انتهى الإلحاق: ✅ ${okCount} · ⚠️ ${dupCount} · ❌ ${failCount}${detail}${errDetail}`, (failCount || dupCount) ? 'error' : 'success');
   if (failMsgs.length) {
-    try { alert('تفاصيل الفشل:\\n' + failMsgs.join('\\n')); } catch (e) {}
+    try { alert('تفاصيل الفشل:\n' + failMsgs.join('\n')); } catch (e) {}
   }
 }
 
