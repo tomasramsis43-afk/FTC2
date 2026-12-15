@@ -575,15 +575,6 @@
     return errors;
   }
 
-  function validatePendingItem(p){
-    var errors = [];
-    if(!p.clientId || !String(p.clientId).trim()){
-      errors.push('رقم الهوية مطلوب');
-      return errors;
-    }
-    return validateClientId(p.clientId, p.id);
-  }
-
   /* ===================== Processing Lease ===================== */
 
   function acquireProcessingLease(item, username){
@@ -1586,9 +1577,8 @@
   function migrateAutoEnableSheets(){
     var w = wfData();
     if(w.sheetsAutoEnableMigrated) return;
-    var changed = false;
     w.sheets.forEach(function(s){
-      if(s.enabled !== true){ s.enabled = true; changed = true; }
+      if(s.enabled !== true) s.enabled = true;
     });
     w.sheetsAutoEnableMigrated = true;
     persistWf(); // نحفظ دائماً هنا لتسجيل علم الترحيلة حتى لو مفيش تغيير فعلي

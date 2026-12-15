@@ -1451,86 +1451,6 @@ $('#btn-reset-app')?.addEventListener('click', async ()=>{
     alert(`حدث خطأ أثناء عملية الحذف: ${err.message || err}`);
   }
 });
-$('#btn-update-app')?.addEventListener('click', ()=>{
-  if(!(window.appUpdater && window.appUpdater.installUpdate)){
-    showToast('ميزة التحديث تعمل فقط في نسخة سطح المكتب المثبّتة (وليس في المتصفح)');
-    return;
-  }
-  $('#update-file-input').value = '';
-  $('#update-file-input').click();
-});
-$('#update-file-input')?.addEventListener('change', async (e)=>{
-  const file = e.target.files && e.target.files[0];
-  if(!file) return;
-  if(!await customConfirm(`سيتم استبدال النسخة الحالية من البرنامج بالملف المختار:\n"${file.name}"\n\nسيُحتفظ بنسخة احتياطية من النسخة الحالية تلقائياً، ولن تتأثر بياناتك المحفوظة. هل تريد المتابعة؟`)){
-    e.target.value = '';
-    return;
-  }
-  const statusEl = $('#update-status');
-  statusEl.style.display = 'block';
-  statusEl.textContent = 'جارٍ قراءة الملف وتثبيت التحديث...';
-  try{
-    const content = await file.text();
-    const result = await window.appUpdater.installUpdate(content);
-    if(result && result.ok){
-      statusEl.textContent = 'تم تثبيت التحديث بنجاح ✅ — سيتم إعادة تحميل البرنامج الآن...';
-      await logAudit('edit','الإعدادات', `تم تحديث ملف البرنامج من الملف: ${file.name}`);
-      showToast('تم تثبيت التحديث، جارٍ إعادة التحميل...');
-      setTimeout(()=>location.reload(), 1200);
-    }else{
-      statusEl.textContent = `تعذّر تثبيت التحديث: ${(result && result.error) || 'خطأ غير معروف'}`;
-      showToast('تعذّر تثبيت التحديث');
-    }
-  }catch(err){
-    statusEl.textContent = `تعذّر قراءة الملف أو تثبيته: ${err.message || err}`;
-    showToast('تعذّر تثبيت التحديث');
-  }finally{
-    e.target.value = '';
-  }
-});
-/* ---------------- تصدير نسخة من ملف البرنامج نفسه (index.html) ---------------- */
-/* هذا تصدير لملف البرنامج (الكود والواجهة) وليس لبيانات العملاء — مفيد لأخذ نسخة أرشيفية من الإصدار الحالي
-   أو لتثبيت نفس النسخة يدوياً على جهاز آخر عبر زر "تحديث البرنامج" هناك.
-   قبل التصدير، نُنظّف نسخة مؤقتة (clone) من الصفحة الحالية من كل المحتوى المعروض حالياً على الشاشة
-   (جداول العملاء، الحركات المالية، إلخ) حتى لا تتضمن نسخة ملف البرنامج المصدَّرة أي بيانات حقيقية للعملاء —
-   تماشياً مع مبدأ البرنامج بأن ملف البرنامج نفسه لا يحتوي على أي بيانات مطلقاً. */
-const KB_EXPORT_CLEAR_IDS = [
-  'acc-balance-check','acc-journal-body','acc-quarterly-table','acc-summary-cards','acc-trial-body',
-  'audit-table-body','bag-cards','bag-stock-body','budget-cards','bulk-add-table-body',
-  'bulk-update-table-body','bulk-delete-table-body','cs-bulk-table-body','ci-bulk-table-body','refnum-bulk-table-body',
-  'bagfund-bulk-table-body','cards',
-  'cbp-total','channel-list','ci-cards','client-payments-list','companies-list-body',
-  'company-transfers-list','company-transfers-summary','courses-list','courses-sessions-list',
-  'companies-stats-cards','companies-unsettled-list',
-  'ct-company','ctr-client-info','expcat-list','monthly-summary-body','nat-list','ownbag-total',
-  'pending-bags-table','pending-bags-total','period-cards','period-compare-cards','quickstats',
-  'table-body','users-list','vault-cards','vault-table-body','voided-table-body',
-  'chart-bag-method','chart-channel','chart-course','chart-expense-cat','chart-nat',
-  'chart-report-expense','chart-report-revenue-course','chart-vault-method',
-  'current-user-label','toast'
-];
-$('#btn-export-app')?.addEventListener('click', ()=>{
-  try{
-    const clone = document.documentElement.cloneNode(true);
-    // تفريغ كل الحاويات التي تُعرض فيها بيانات حية (عملاء، حركات مالية، إلخ) في النسخة المُصدَّرة فقط
-    KB_EXPORT_CLEAR_IDS.forEach(id=>{
-      const el = clone.querySelector('#'+id);
-      if(el) el.innerHTML = '';
-    });
-    // إغلاق أي نوافذ منبثقة كانت مفتوحة وقت التصدير، وإزالة أي نافذة معاينة طباعة مؤقتة
-    clone.querySelectorAll('.overlay.show').forEach(ov=> ov.classList.remove('show'));
-    const pp = clone.querySelector('#print-preview-overlay'); if(pp) pp.remove();
-    const htmlContent = '<!DOCTYPE html>\n' + clone.outerHTML;
-    const blob = new Blob([htmlContent], {type:'text/html;charset=utf-8;'});
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `نسخة_البرنامج_${stampNow()}.html`;
-    a.click();
-    showToast('تم تصدير نسخة من ملف البرنامج (بدون أي بيانات عملاء)');
-  }catch(err){
-    showToast(`تعذّر تصدير نسخة البرنامج: ${err.message || err}`);
-  }
-});
 $('#btn-save-centerinfo')?.addEventListener('click', async ()=>{
   await withBtnLoading($('#btn-save-centerinfo'), async ()=>{
   settings.centerInfo = {
@@ -1813,19 +1733,6 @@ document.addEventListener('click', async e=>{
     renderSettings();
   }
 });
-$('#btn-reset')?.addEventListener('click', async ()=>{
-  await withBtnLoading($('#btn-reset'), async ()=>{
-  if(await customConfirm('سيتم حذف جميع بيانات العملاء نهائياً. متأكد؟')){
-    const countBefore = clients.length;
-    snapshotState(`حذف جميع بيانات العملاء (${countBefore} سجل)`);
-    clients = [];
-    await saveClients(true);
-    await logAudit('delete','العملاء', `تم حذف جميع بيانات العملاء دفعة واحدة (${countBefore} سجل)`);
-    renderTable(); renderDashboard(); renderBags();
-    showToast('تم حذف جميع البيانات');
-  }
-
-  });});
 $('#btn-save-bagprice')?.addEventListener('click', async ()=>{
   await withBtnLoading($('#btn-save-bagprice'), async ()=>{
   const oldPrice = settings.bagPrice;

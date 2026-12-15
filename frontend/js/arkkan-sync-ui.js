@@ -607,10 +607,6 @@ function _arkkanReceiptsLogFlush() {
   }).catch(() => {});
   return _receiptsLogQueue;
 }
-async function arkkanReceiptsLogFlushNow() {
-  if (_receiptsLogTimer) { clearTimeout(_receiptsLogTimer); _receiptsLogTimer = null; }
-  await _arkkanReceiptsLogFlush();
-}
 
 function arkkanReceiptsLogCount() {
   if (!_receiptsLog) return 0;
@@ -1269,36 +1265,18 @@ function arkkanExamCell(attempt) {
   return `${gradeHtml}${resultHtml}`;
 }
 
-/* آخر اختبار تم للعميل: يقرأ examResult (آخر نتيجة)، ولو فاضي يرجع لأول محاولة مخزّنة
-   لها نتيجة ناجح/راسب — نفس معيار التصنيف المستخدم في صناديق نتائج الاختبارات
-   يعيد { r: result, g: grade, d: date } */
-/* خلية «تاريخ آخر اختبار» — عمود واحد ذكي:
-   - نتيجة حقيقية موجودة  → التاريخ المخزَّن (+ منذ كام يوم)
-   - لا نتيجة لكن فيه موعد → نص الموعد الكامل كما ورد من أركان:
-     «مركز اختبار الخرج رجال - قاعة (2) - السبت 2026/11/07 - من 8:30 ص الي 10:00 ص»
-   هكذا لا تُضاف أعمدة مكررة ولا يضيع الفرق بين محاولة حقيقية وموعد قادم. */
-/* هل عند العميل نتيجة اختبار حقيقية (لا مجرد موعد)؟ */
-function arkkanExamHasResult(c) {
-  return !!(String((c && c.examResult) || '').trim()
-    || (Array.isArray(c && c.examAttempts) && c.examAttempts.length));
-}
 /* الموعد القادم يُعرض سطراً مستقلاً فقط لو العميل عنده نتيجة حقيقية أيضاً
    — حتى لا يتكرر حين يكون الموعد هو النص الأساسي. */
 /* لم يعد هناك سطر موعد مستقل — الموعد القادم هو النص الأساسي نفسه. */
 function arkkanExamApptExtra(c) {
   return '';
 }
-/* النص الأساسي للعمود: تاريخ المحاولة إن وُجدت، وإلا نص الموعد كما ورد من أركان. */
-/* (غير مستخدم) كان يقيّد العرض بالمواعيد القادمة فقط. */
-function arkkanExamApptUpcoming(c) {
-  const appt = String((c && c.examAppointment) || '').trim();
-  if (!appt) return '';
-  const ad = String((c && c.examAppointmentDate) || '').trim().replace(/-/g, '/');
-  if (!/^\d{4}\/\d{2}\/\d{2}$/.test(ad)) return appt; // بلا تاريخ قابل للمقارنة
-  const now = new Date();
-  const today = now.getFullYear() + '/' + String(now.getMonth() + 1).padStart(2, '0') + '/' + String(now.getDate()).padStart(2, '0');
-  return ad >= today ? appt : '';
-}
+/* خلية «تاريخ آخر اختبار» — عمود واحد ذكي:
+   - نتيجة حقيقية موجودة  → التاريخ المخزَّن (+ منذ كام يوم)
+   - لا نتيجة لكن فيه موعد → نص الموعد الكامل كما ورد من أركان:
+     «مركز اختبار الخرج رجال - قاعة (2) - السبت 2026/11/07 - من 8:30 ص الي 10:00 ص»
+   هكذا لا تُضاف أعمدة مكررة ولا يضيع الفرق بين محاولة حقيقية وموعد قادم.
+   النص الأساسي للعمود: تاريخ المحاولة إن وُجدت، وإلا نص الموعد كما ورد من أركان. */
 function arkkanExamDateText(c) {
   const appt = String((c && c.examAppointment) || '').trim();
   const d = String((c && c.examLastDate) || '').trim();
@@ -1324,6 +1302,9 @@ function arkkanExamDateCellHtml(c) {
   return out;
 }
 
+/* آخر اختبار تم للعميل: يقرأ examResult (آخر نتيجة)، ولو فاضي يرجع لأول محاولة مخزّنة
+   لها نتيجة ناجح/راسب — نفس معيار التصنيف المستخدم في صناديق نتائج الاختبارات
+   يعيد { r: result, g: grade, d: date } */
 function arkkanExamStatusOf(c) {
   const er = String(c.examResult || '').trim();
   const eg = String(c.examGrade || '').trim();
@@ -1332,18 +1313,6 @@ function arkkanExamStatusOf(c) {
   const last = att.slice().reverse().find(a => a && String(a.r || '').trim() && (String(a.r).includes('ناجح') || String(a.r).includes('راسب')));
   if (last) return { r: last.r, g: last.g || '', d: last.d || '' };
   return null;
-}
-
-/* شارة حالة آخر اختبار (ناجح أخضر / راسب أحمر) تُعرض في شيت العملاء وفي كرت العميل */
-function arkkanExamBadgeHtml(c) {
-  const s = typeof arkkanExamStatusOf === 'function' ? arkkanExamStatusOf(c) : null;
-  if (!s) return '';
-  const r = String(s.r).trim();
-  const g = String(s.g).trim();
-  const tip = `آخر اختبار تم: ${r}${g ? ' (درجة: ' + g + ')' : ''}${s.d ? ' — بتاريخ ' + s.d : ''}`;
-  if (r.includes('ناجح')) return `<span class="stamp paid" title="${escapeHtml(tip)}">ناجح ✓${g ? ' (' + escapeHtml(g) + ')' : ''}</span>`;
-  if (r.includes('راسب')) return `<span class="stamp owe" title="${escapeHtml(tip)}">راسب${g ? ' (' + escapeHtml(g) + ')' : ''}</span>`;
-  return '';
 }
 
 /* محتوى قسم "نتيجة الاختبار" داخل كرت العميل — آخر نتيجة + التاريخ + المحاولات الأخيرة */
@@ -1357,7 +1326,6 @@ function arkkanExamCardContent(c) {
     : last.includes('راسب')
       ? `<span class="stamp owe">راسب${lastGrade ? ' (' + escapeHtml(lastGrade) + ')' : ''}</span>`
       : `<span class="stamp" style="color:var(--text-muted);">${escapeHtml(last || 'لم يُختبَر بعد')}</span>`;
-  const d = (s && s.d) || c.examLastDate || '';
   // عمود واحد ذكي: الموعد الكامل إن لم توجد نتيجة حقيقية، وإلا تاريخ المحاولة
   const dateSrc = arkkanExamDateText(c);
   const dateTxt = dateSrc ? (typeof formatDateDisplay === 'function' ? formatDateDisplay(dateSrc) : escapeHtml(dateSrc)) : '—';
@@ -2967,7 +2935,6 @@ function arkkanBulkAttachClose() {
 }
 async function arkkanBulkAttachRun(items) {
   if (!Array.isArray(items) || !items.length) return;
-  const ids = items.map(x => x.id);
   _bulkAttachFailed = [];
   const creds = arkkanBasesCreds();
   if (!creds.user || !creds.pass) { showToast('ضع بيانات حساب منصة إدارة النظام في تبويب «مزامنة أركان» أولاً', 'error'); return; }

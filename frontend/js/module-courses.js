@@ -72,7 +72,7 @@ function renderCoursesStats(sessions, fcid){
   const el = $('#courses-stats-cards');
   if(!el) return;
   const today = todayISO();
-  let totalEnrolled = 0, totalCancelled = 0, totalAbsent = 0, activeCount = 0;
+  let totalEnrolled = 0, totalCancelled = 0, totalAbsent = 0;
   let upcoming = 0, past = 0, undated = 0;
   let fullSessions = 0, seatsDefined = 0, seatsTaken = 0;
   const byType = {};
@@ -84,7 +84,6 @@ function renderCoursesStats(sessions, fcid){
     totalEnrolled += enrolled.length;
     totalCancelled += enrolled.filter(c=>c.cancelled).length;
     totalAbsent += enrolled.filter(c=>c.absent).length;
-    activeCount += activeEnrolled.length;
     if(!s.date) undated++;
     else if(s.date >= today) upcoming++;
     else past++;

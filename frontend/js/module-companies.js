@@ -1706,7 +1706,7 @@ $('#import-trainees-input')?.addEventListener('change', async e=>{
     const wb = XLSX.read(buf, {type:'array', cellDates:true});
     const sheet = wb.Sheets[wb.SheetNames[0]];
     const json = XLSX.utils.sheet_to_json(sheet, {defval:''});
-    const {added, skipped, changedRows, saveOk} = await importTraineeRowsIntoTransfer(
+    const {added, skipped, saveOk} = await importTraineeRowsIntoTransfer(
       t, json,
       `استيراد متدربين مجمّع لحوالة الشركة: ${t.companyName}`,
       'استيراد مجمّع لمتدربين (Excel)'

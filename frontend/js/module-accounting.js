@@ -1677,7 +1677,7 @@ function printAccountingReport(title, tableSel, opts){
   const table = document.querySelector(tableSel);
   if(!table){ showToast('تعذّر إيجاد التقرير للطباعة'); return; }
   const ci = settings.centerInfo || DEFAULT_SETTINGS.centerInfo;
-  const { from, to, asOf, period } = accSelectedRange();
+  const { from, to, asOf } = accSelectedRange();
   const periodLine = opts.asOfOnly
     ? `كأرصدة تراكمية حتى: <b>${escapeHtml(formatDateDisplay(asOf))}</b>`
     : `عن الفترة: <b>${escapeHtml(formatDateDisplay(from))}</b> إلى <b>${escapeHtml(formatDateDisplay(to))}</b>`;
@@ -1766,7 +1766,7 @@ $('#btn-print-vat')?.addEventListener('click', ()=>{
   printAccountingReport('الإقرار الضريبي (ضريبة القيمة المضافة)', '#acc-vat-table', { extraHtml: buildVatBoxesTableHtml(r) + buildVatDetailTablesHtml(r) });
 });
 $('#btn-export-accounting-full')?.addEventListener('click', ()=>{
-  const { year, from, to, asOf } = accSelectedRange();
+  const { year, from, to } = accSelectedRange();
   const incomeRows = tableToRows('#acc-income-table').map(r=>({'البند':r[0], 'القيمة':r[1]}));
   const balanceRows = tableToRows('#acc-balance-table').map(r=>({'البند':r[0], 'القيمة':r[1]}));
   const cashflowRows = tableToRows('#acc-cashflow-table').map(r=>({'البند':r[0], 'القيمة':r[1]}));

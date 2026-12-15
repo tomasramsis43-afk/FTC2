@@ -271,10 +271,6 @@ function repairOrphanedJournalDEAccountRefs(){
   });
   return { entries: fixedEntries, lines: fixedLines };
 }
-/* اسم قديم محفوظ للتوافق مع نداءات سابقة — يُرجع عدد القيود المُصلَحة */
-function repairOrphanedCourseInvoiceAccountRefs(){
-  return repairOrphanedJournalDEAccountRefs().entries;
-}
 async function saveJournalEntries(){
   try{ await _syncVersionsBeforeSave('journalEntries'); await saveCollectionGeneric('journalEntries', journalEntries); }catch(e){ showToast('تعذر حفظ القيود اليدوية'); }
 }

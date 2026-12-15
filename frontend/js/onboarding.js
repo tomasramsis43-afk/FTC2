@@ -11,9 +11,6 @@
   let step = 0;
   let shown = false;
 
-  function alreadyDone(){
-    try { return localStorage.getItem(FLAG) === '1'; } catch(e){ return false; }
-  }
   function markDone(){
     try { localStorage.setItem(FLAG, '1'); } catch(e){}
   }

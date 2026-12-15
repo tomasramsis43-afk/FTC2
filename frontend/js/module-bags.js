@@ -1302,7 +1302,6 @@ $('#import-vaultexp-input')?.addEventListener('change', async e=>{
     }
     await saveSettings();
     const importedVaultSaved = await saveVaultTx();
-    const added = addedIn + addedOut;
     await logAudit('add','الحركات المالية', `استيراد حركات وارد وصادر من Excel: تمت إضافة ${addedIn} حركة وارد و${addedOut} حركة صادر${skipped?`، وتخطي ${skipped} صف بدون مبلغ أو نوع حركة صحيح`:''}`);
     renderVault(); renderReports();
     if(importedVaultSaved !== true && importedVaultSaved !== 'queued'){

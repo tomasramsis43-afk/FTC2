@@ -2004,7 +2004,6 @@ const ARKKAN_AGENT_PORT = 9955;
 const AGENT_FILES = ['arkkan-agent.js', 'arkkan-config.js', 'arkkan-logger.js', 'arkkan-utils.js', 'arkkan-sync.js'];
 
 let arkkanChild = null;
-let arkkanStopRequested = false;
 
 function arkkanUserDir() {
   return path.join(app.getPath('userData'), 'arkkan-agent-files');
@@ -2098,7 +2097,6 @@ function arkkanSpawnAgent(agentPath) {
     try { fs.closeSync(logFd); } catch (e) {}
     child.unref();
     arkkanChild = child;
-    arkkanStopRequested = false;
     child.on('exit', () => { arkkanChild = null; });
     child.on('error', () => { arkkanChild = null; });
     return { message: 'تم تشغيل وكيل أركان — سيبدأ العمل خلال لحظات' };
@@ -2128,7 +2126,6 @@ async function arkkanStartAgent() {
 }
 
 function arkkanStopAgent() {
-  arkkanStopRequested = true;
   if (arkkanChild && typeof arkkanChild.kill === 'function') {
     try { arkkanChild.kill(); } catch (e) {}
   }

@@ -494,10 +494,6 @@ function receiptsEnqueue(client, options) {
   return { queued: true, reason: 'queued', promise, job };
 }
 
-function _receiptPendingCount() {
-  return _receiptQueue.length + (_receiptCurrentJob ? 1 : 0);
-}
-
 /* إضافة مجموعة إيصالات (المحددون في شيت العملاء) إلى نفس الطابور الواحد.
    لكل عميل: إيصال فاتورة الدورة وإيصال فاتورة الحقيبة (إن وُجد أي منهما). */
 function receiptsEnqueueMany(list, options) {
@@ -1435,7 +1431,7 @@ function receiptsUpdateUI() {
   }
 
   const missing = receiptsMissingCount();
-  const backlogBtns = [document.getElementById('btn-receipts-backlog'), document.getElementById('btn-receipts-backlog-settings')];
+  const backlogBtns = [document.getElementById('btn-receipts-backlog')];
   backlogBtns.forEach(btn => {
     if (!btn) return;
     btn.disabled = missing === 0 && !_receiptBacklogRunning;
@@ -1453,20 +1449,12 @@ function receiptsUpdateUI() {
       : '👥 بلا إيصالات';
   }
 
-  const toggleBtns = [document.getElementById('btn-receipts-toggle'), document.getElementById('btn-receipts-pause-settings')];
-  toggleBtns.forEach(btn => {
-    if (!btn) return;
-    if (btn.id === 'btn-receipts-pause-settings') {
-      btn.disabled = _receiptPaused;
-      return;
-    }
-    btn.innerHTML = _receiptPaused ? '▶️ تشغيل الجلب' : '⏸️ إيقاف الجلب';
-    btn.classList.toggle('btn-gold', _receiptPaused);
-    btn.classList.toggle('btn-ghost', !_receiptPaused);
-  });
-
-  const resumeBtn = document.getElementById('btn-receipts-resume-settings');
-  if (resumeBtn) resumeBtn.disabled = !_receiptPaused;
+  const toggleBtn = document.getElementById('btn-receipts-toggle');
+  if (toggleBtn) {
+    toggleBtn.innerHTML = _receiptPaused ? '▶️ تشغيل الجلب' : '⏸️ إيقاف الجلب';
+    toggleBtn.classList.toggle('btn-gold', _receiptPaused);
+    toggleBtn.classList.toggle('btn-ghost', !_receiptPaused);
+  }
 
   const settingsStatus = document.getElementById('arkkan-receipts-queue-status');
   if (settingsStatus) {
@@ -1489,10 +1477,7 @@ function _receiptBindButton(id, handler) {
 
 function receiptsBindUI() {
   _receiptBindButton('btn-receipts-backlog', () => receiptsStartBacklog());
-  _receiptBindButton('btn-receipts-backlog-settings', () => receiptsStartBacklog());
   _receiptBindButton('btn-receipts-toggle', () => (_receiptPaused ? receiptResumeQueue() : receiptPauseQueue()));
-  _receiptBindButton('btn-receipts-pause-settings', () => receiptPauseQueue());
-  _receiptBindButton('btn-receipts-resume-settings', () => receiptResumeQueue());
   _receiptBindButton('btn-receipts-stop-backlog-settings', () => receiptsStopBacklog());
   receiptsBindMissingListUI();
 
@@ -2291,10 +2276,3 @@ function receiptsAutoInit() {
   }, true);
 })();
 
-/* ── توافقية مع النداءات القديمة إن وُجدت ── */
-function handleInvoiceAction(action, clientId, invoiceNo) {
-  if (action === 'print' || action === 'preview' || action === 'refresh' || action === 'download') {
-    return receiptsOpenViewer(clientId, invoiceNo);
-  }
-  return Promise.resolve();
-}

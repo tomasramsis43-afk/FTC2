@@ -8,7 +8,7 @@
  * └── Date Normalization
  * ══════════════════════════════════════════════════════════════ */
 
-const { log, ArkkanError, TimeoutError, isRetryableError, isProtectionError } = require('./arkkan-logger');
+const { log, isRetryableError, isProtectionError } = require('./arkkan-logger');
 const cfg = require('./arkkan-config');
 
 const wait = ms => new Promise(r => setTimeout(r, ms));

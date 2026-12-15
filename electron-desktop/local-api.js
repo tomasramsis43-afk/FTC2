@@ -294,10 +294,6 @@ module.exports = function createLocalApi(opts) {
     auditLog: 'audit',
   };
   const RESTRICTED_STAFF_VIEWS = ['settings', 'audit', 'accounting', 'ledger', 'budget'];
-  function roleViews(role) {
-    if (role === 'admin') return ALL_KNOWN_VIEWS.slice();
-    return db.roles[role] || [];
-  }
   function roleCanAccessView(role, view) {
     if (role === 'admin') return true;
     const allow = db.roles[role];

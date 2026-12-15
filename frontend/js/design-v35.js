@@ -10,10 +10,6 @@
 
   var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  function isRTL() {
-    return (document.documentElement.getAttribute('dir') || 'rtl') !== 'ltr';
-  }
-
   /* شريط تقدم رفيع عند تبديل القسم */
   var barTimer = null;
   function flashProgress() {

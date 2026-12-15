@@ -839,17 +839,6 @@
     URL.revokeObjectURL(url);
   }
 
-  /* ---------- التنقل لتفاصيل العميل ---------- */
-  function openClient(id) {
-    var s = $('#search');
-    var clientsBtn = document.querySelector('nav.tabs button[data-view="clients"]');
-    if (clientsBtn) clientsBtn.click();
-    if (s) {
-      s.value = id;
-      s.dispatchEvent(new Event('input'));
-    }
-  }
-
   /* ---------- الربط ---------- */
   function init() {
     var runBtn = $('#btn-idsearch-run');
