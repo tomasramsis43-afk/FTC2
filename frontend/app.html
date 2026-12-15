@@ -295,14 +295,6 @@
       </div>
       <div class="client-stats" id="course-stat-cards"></div>
     </div>
-    <div class="toolbar" id="receipts-toolbar" style="background:rgba(52,175,163,.08); border-radius:8px; padding:8px 12px; margin-bottom:10px;">
-      <span style="font-size:12.5px; font-weight:700;">📥 إيصالات أركان</span>
-      <button type="button" class="btn btn-ghost btn-sm" id="btn-receipts-backlog" title="تحميل إيصالات الفواتير القديمة غير المحفوظة على هذا الجهاز — واحداً وراء الآخر بدون أي تحميل متوازٍ">📥 تحميل الإيصالات القديمة</button>
-      <button type="button" class="btn btn-ghost btn-sm" id="btn-receipts-missing-clients" title="قائمة بأسماء العملاء الذين ليس لهم إيصالات محفوظة على هذا الجهاز — مع بحث وتحميل مباشر">👥 بلا إيصالات</button>
-      <button type="button" class="btn btn-ghost btn-sm" id="btn-receipts-toggle" title="إيقاف/تشغيل الجلب التلقائي والطابور — الطلب الحالي يكتمل ثم يتوقف">⏸️ إيقاف الجلب</button>
-      <span class="spacer"></span>
-      <span id="receipts-queue-status" class="mono" style="display:none; font-size:12px; color:var(--gold);"></span>
-    </div>
     <!-- شريط الإجراءات الجماعية: بطاقة منظمة بدل صف طويل مزدحم -->
     <div class="bulk-bar" id="bulk-actions-bar" style="display:none;" role="region" aria-label="إجراءات التحديد">
       <div class="bulk-bar-head">
@@ -1370,6 +1362,14 @@
 
   <!-- ARKKAN SYNC -->
   <section class="view" id="view-arkkan-sync">
+    <div class="toolbar" id="receipts-toolbar" style="background:rgba(52,175,163,.08); border-radius:8px; padding:8px 12px; margin-bottom:14px;">
+      <span style="font-size:12.5px; font-weight:700;">📥 إيصالات أركان</span>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-receipts-backlog" title="تحميل إيصالات الفواتير القديمة غير المحفوظة على هذا الجهاز — واحداً وراء الآخر بدون أي تحميل متوازٍ">📥 تحميل الإيصالات القديمة</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-receipts-missing-clients" title="قائمة بأسماء العملاء الذين ليس لهم إيصالات محفوظة على هذا الجهاز — مع بحث وتحميل مباشر">👥 بلا إيصالات</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-receipts-toggle" title="إيقاف/تشغيل الجلب التلقائي والطابور — الطلب الحالي يكتمل ثم يتوقف">⏸️ إيقاف الجلب</button>
+      <span class="spacer"></span>
+      <span id="receipts-queue-status" class="mono" style="display:none; font-size:12px; color:var(--gold);"></span>
+    </div>
     <div class="panel">
       <div style="display:flex; align-items:center; gap:12px; margin-bottom:10px;">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:28px;height:28px;color:var(--gold);flex:none;"><path d="M12 2a10 10 0 1 0 10 10"/><path d="M12 6v6l4 2"/><path d="M18 2v4h4"/></svg>
@@ -3213,7 +3213,7 @@
   </div>
 
 
-<button type="button" id="btn-fab-quickadd" class="fab-quickadd" title="حركة خزنة جديدة (سريع)" aria-label="حركة خزنة جديدة سريعة">+</button>
+<button type="button" id="btn-fab-quickadd" class="fab-quickadd" title="تسجيل حركة مالية جديدة (قبض أو صرف) بسرعة من أي شاشة" aria-label="حركة مالية جديدة"><span class="fab-plus" aria-hidden="true">+</span><span class="fab-label">حركة مالية</span></button>
 
 <div class="overlay" id="schedule-overlay">
   <div class="modal">
@@ -3909,4 +3909,5 @@
   </div>
 </div>
 <script defer src="js/design-v35.js"></script>
+<script defer src="js/ui-enhance.js"></script>
 </body></html>
