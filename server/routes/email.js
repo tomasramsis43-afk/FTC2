@@ -38,11 +38,14 @@ function sanitizeSubject(s) {
 // وسوم تنسيق/جداول فقط، روابط http/https/mailto فقط، بلا سكربت/أحداث/iframe/form،
 // وصور data: فقط (لا تحميل خارجي/تتبّع). أي شيء آخر يُحذف.
 const sanitizeHtmlLib = require('sanitize-html');
-function sanitizeEmailHtml(html) {
+// textOnly: بلا روابط ولا صور إطلاقاً — للرسائل التي يكتب محتواها أي مستخدم مسجّل (فاتورة لعميل،
+// تنبيه للإدارة)، حتى لا يُستغل مرسل الشركة الموثوق في إرسال روابط تصيّد أو صور تتبّع.
+function sanitizeEmailHtml(html, { textOnly = false } = {}) {
   if (typeof html !== 'string') return html;
+  const baseTags = ['div','span','p','br','hr','b','strong','i','em','u','small','h1','h2','h3','h4','ul','ol','li',
+    'table','thead','tbody','tfoot','tr','th','td','pre','code','blockquote'];
   return sanitizeHtmlLib(html, {
-    allowedTags: ['div','span','p','br','hr','b','strong','i','em','u','small','h1','h2','h3','h4','ul','ol','li',
-      'table','thead','tbody','tfoot','tr','th','td','a','img','pre','code','blockquote'],
+    allowedTags: textOnly ? baseTags : baseTags.concat(['a', 'img']),
     allowedAttributes: {
       '*': ['style', 'dir', 'align'],
       a: ['href'],
@@ -71,19 +74,34 @@ function sanitizeEmailHtml(html) {
   });
 }
 
-function parseAttachment(body) {
+function parseAttachment(body, { pdfOnly = false } = {}) {
   const { attachmentBase64, attachmentName, attachmentType } = body || {};
   if (!attachmentBase64) return null;
+  if (typeof attachmentBase64 !== 'string') {
+    const err = new Error('صيغة المرفق غير صالحة');
+    err.status = 400;
+    throw err;
+  }
   if (Math.ceil(attachmentBase64.length * 0.75) > MAX_ATTACHMENT_BYTES) {
     const err = new Error('المرفق أكبر من الحجم المسموح به');
     err.status = 413;
     throw err;
   }
+  if (pdfOnly) {
+    // مرفق الفاتورة يجب أن يكون PDF فعلاً (توقيع الملف %PDF-) — لا ملفات تنفيذية/HTML عبر مرسل الشركة
+    const head = Buffer.from(attachmentBase64.slice(0, 16), 'base64').toString('latin1');
+    if (!head.startsWith('%PDF-')) {
+      const err = new Error('مرفق الفاتورة يجب أن يكون ملف PDF');
+      err.status = 400;
+      throw err;
+    }
+  }
+  const safeName = String(attachmentName || 'attachment.pdf').replace(/[\r\n\x00-\x1f\\/]/g, '_').slice(0, 200);
   return {
-    filename: (attachmentName || 'attachment.pdf').toString().slice(0, 200),
+    filename: pdfOnly && !/\.pdf$/i.test(safeName) ? safeName + '.pdf' : safeName,
     content: attachmentBase64,
     encoding: 'base64',
-    contentType: attachmentType || 'application/pdf',
+    contentType: pdfOnly ? 'application/pdf' : String(attachmentType || 'application/pdf').slice(0, 100),
   };
 }
 
@@ -113,17 +131,24 @@ function friendlyEmailError(result) {
 // POST /api/email/invoice — إرسال فاتورة (يدوي من شاشة الفاتورة، أو تلقائي فوراً بعد
 // الحفظ/الدفع). body: { to, clientName, invoiceNo, amount, bodyHtml, attachmentBase64,
 // attachmentName }. الواجهة تبني bodyHtml أو تكتفي بالحقول الأساسية وتترك القالب الافتراضي.
-router.post('/api/email/invoice', requireAuth, emailLimiter, async (req, res) => {
+// إرسال فاتورة: مقصور على من له صلاحية شاشة العملاء، لمستلم واحد، بمحتوى بلا روابط/صور ومرفق PDF فقط.
+function requireClientsAccess(req, res, next) {
+  if (!roleCanAccessView(req.user.role, 'clients')) {
+    return res.status(403).json({ error: 'ليست لديك صلاحية إرسال الفواتير بالإيميل' });
+  }
+  next();
+}
+router.post('/api/email/invoice', requireAuth, requireClientsAccess, emailLimiter, async (req, res) => {
   try {
     const { to, clientName, invoiceNo, amount, bodyHtml } = req.body || {};
-    if (!to || !EMAIL_RE.test(to)) return res.status(400).json({ error: 'إيميل العميل غير صالح' });
+    if (typeof to !== 'string' || !EMAIL_RE.test(to)) return res.status(400).json({ error: 'إيميل العميل غير صالح' });
     let attachment;
     try {
-      attachment = parseAttachment(req.body);
+      attachment = parseAttachment(req.body, { pdfOnly: true });
     } catch (e) {
       return res.status(e.status || 400).json({ error: e.message });
     }
-    const html = sanitizeEmailHtml(bodyHtml) || wrapHtml(`
+    const html = sanitizeEmailHtml(bodyHtml, { textOnly: true }) || wrapHtml(`
       <p>مرحباً ${escapeHtml(clientName || '')}،</p>
       <p>مرفق فاتورتكم${invoiceNo ? ` رقم <b>${escapeHtml(String(invoiceNo))}</b>` : ''}${amount ? ` بمبلغ <b>${escapeHtml(String(amount))}</b>` : ''}.</p>
       <p style="color:#888; font-size:13px;">شكراً لتعاملكم معنا.</p>
@@ -198,7 +223,13 @@ router.post('/api/email/admin-alert', requireAuth, emailLimiter, async (req, res
     const { subject, bodyHtml } = req.body || {};
     if (!subject || !bodyHtml) return res.status(400).json({ error: 'نقص في بيانات التنبيه' });
     if (getAdminAlertEmails().length === 0) return res.json({ ok: true, skipped: true });
-    await alertAdmins(sanitizeSubject(subject), sanitizeEmailHtml(String(bodyHtml)));
+    // المحتوى يأتي من أي مستخدم مسجّل: بلا روابط ولا صور، مع ذكر المرسل الفعلي في العنوان والنص،
+    // حتى لا يبدو التنبيه رسالة رسمية من النظام قابلة للاستغلال في التصيّد.
+    const sender = escapeHtml(String(req.user.username || ''));
+    const subj = sanitizeSubject(`[تنبيه من ${req.user.username || 'مستخدم'}] ${sanitizeSubject(subject)}`);
+    const html = sanitizeEmailHtml(String(bodyHtml), { textOnly: true })
+      + `<p style="color:#888; font-size:12px;">أُرسل هذا التنبيه من حساب: ${sender}</p>`;
+    await alertAdmins(subj, html);
     res.json({ ok: true });
   } catch (e) {
     console.error('فشل إرسال تنبيه الإدارة:', e);

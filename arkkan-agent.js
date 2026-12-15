@@ -2052,10 +2052,17 @@ function sendJson(res, status, obj) {
   res.end(JSON.stringify(obj));
 }
 
+const ALLOWED_AGENT_ORIGINS = new Set([
+  'http://127.0.0.1:17532', 'http://localhost:17532', 'http://[::1]:17532',
+  ...String(cfg.CORS_ORIGIN || '').split(',').map(o => o.trim().toLowerCase()).filter(Boolean),
+]);
+
 const server = http.createServer(async (req, res) => {
-  // CORS آمن: فقط من localhost أو Electron
+  // CORS آمن: فقط من واجهة البرنامج نفسها (Electron على المنفذ 17532) أو الأصول المُعتمدة صراحةً
+  // في ARKKAN_CORS_ORIGIN (قائمة مفصولة بفواصل). سابقاً كان يُقبل أي منفذ على localhost، فأي خدمة
+  // ويب محلية أخرى (خادم تطوير، برنامج آخر) كانت تستطيع جلب بيانات العملاء أو إيقاف الوكيل.
   const origin = req.headers.origin || '';
-  const isLocal = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin);
+  const isLocal = ALLOWED_AGENT_ORIGINS.has(origin.toLowerCase());
   // حماية من DNS-rebinding: الطلب لازم يوصل بـ Host محلي فقط.
   const hostHeader = String(req.headers.host || '').toLowerCase();
   if (!/^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(hostHeader)) {
@@ -2065,12 +2072,15 @@ const server = http.createServer(async (req, res) => {
   }
   // رفض أي صفحة ويب أخرى (CSRF من موقع خارجي): الطلب إما بدون Origin (أدوات محلية)
   // أو من Origin محلي أو من الأصل المُعتمد صراحةً في الإعدادات.
-  if (origin && !isLocal && origin !== cfg.CORS_ORIGIN) {
+  if (origin && !isLocal) {
     res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ error: 'Origin غير مسموح' }));
     return;
   }
-  res.setHeader('Access-Control-Allow-Origin', isLocal ? origin : cfg.CORS_ORIGIN);
+  if (origin) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 

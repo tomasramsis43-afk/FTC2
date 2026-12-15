@@ -75,7 +75,7 @@ test('_dropRecordOnRealConflict يحفظ نسخة التعديل قبل إسقا
   const calls = [];
   // محرّك المزامنة الحقيقي في نفس الـ context
   const code = fs.readFileSync(path.join(__dirname, '..', '..', 'frontend', 'js', 'storage-sync.js'), 'utf8');
-  const m = code.match(/async function _dropRecordOnRealConflict[\s\S]*?\n}\n/);
+  const m = code.match(/async function _dropRecordOnRealConflict[\s\S]*?\r?\n}\r?\n/);
   assert.ok(m, 'الدالة موجودة');
   const vm = require('vm');
   vm.runInContext(m[0].replace('async function _dropRecordOnRealConflict', 'globalThis._drop = async function'), c);
@@ -106,7 +106,7 @@ test('كل مواضع «تم تجاهل/تعارض» في storage-sync تحفظ 
   mustHave("تعارض فى الحفظ: عدّل شخص آخر نفس البيانات");
   mustHave('تعارض فى حفظ بيانات العميل');
   // الدالة المركزية نفسها تؤرشف
-  const drop = src.match(/async function _dropRecordOnRealConflict[\s\S]*?\n}\n/)[0];
+  const drop = src.match(/async function _dropRecordOnRealConflict[\s\S]*?\r?\n}\r?\n/)[0];
   assert.match(drop, /_rejectedEditArchive/);
   // لا يُسمح بإعادة رفع تلقائي للمحفوظات (قد تكتب فوق بيانات أحدث)
   assert.doesNotMatch(src, /_rejectedEditList\(\)[\s\S]{0,200}serverFetch\(/);

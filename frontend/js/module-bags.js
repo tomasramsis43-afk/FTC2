@@ -1135,6 +1135,7 @@ $('#bag-purchase-form')?.addEventListener('submit', async e=>{
   if(_bpSubmitBtn) _bpSubmitBtn.classList.add('is-loading');
   try{
   const idx = clients.findIndex(c=>c.id===bagPurchaseTargetId);
+  let bpSaved = true;
   if(idx>-1){
     snapshotState(`تسجيل شراء حقيبة للعميل: ${clients[idx].name}`);
     const prevBpStatus = clients[idx].bagStatus;
@@ -1145,7 +1146,7 @@ $('#bag-purchase-form')?.addEventListener('submit', async e=>{
     clients[idx].bagPurchaseDate = $('#bp-date').value;
     clients[idx].bagPaymentMethod = $('#bp-method').value;
     if($('#bp-invoice').value.trim()) clients[idx].bagInvoice = $('#bp-invoice').value.trim();
-    const bpSaved = await saveClients();
+    bpSaved = await saveClients();
     if(bpSaved !== true && bpSaved !== 'queued'){
       clients[idx].bagStatus = prevBpStatus;
       clients[idx].bagPurchaseDate = prevBpPurchaseDate;

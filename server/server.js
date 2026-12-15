@@ -11,7 +11,8 @@ const authRepo = require('./repo/auth.repo');
 const syncService = require('./services/sync');
 const { centralErrorHandler } = require('./errors');
 const { requireAuth } = require('./auth');
-const { loadRolePermissionsCache } = require('./permissions');
+const { loadRolePermissionsCache, roleCanAccessView } = require('./permissions');
+const { gsheetLimiter } = require('./rate-limiters');
 const backupsRouter = require('./routes/backups');
 const aiRouter = require('./routes/ai');
 const healthRouter = require('./routes/health');
@@ -125,84 +126,69 @@ app.use(healthRouter);
 /* ---------------- بروكسي Google Sheets CSV (للعمل من المتصفح/السيرفر) ----------------
    الجلب المباشر من المتصفح إلى docs.google.com يُحجب بـ CORS، فنجلب server-to-server
    ونعيد النتيجة. نفس معايير الأمان (SSRF + allowlist) الموجودة في electron main.js. */
-const GSHEET_ALLOWED_HOSTS = [
-  'docs.google.com',
-  'drive.google.com',
-  'googleusercontent.com',
-  'google.com'
-];
-function isGsheetAllowedHost(hostname) {
-  hostname = String(hostname || '').toLowerCase();
-  if (hostname === 'docs.googleusercontent.com') return true;
-  return GSHEET_ALLOWED_HOSTS.some(h => hostname === h || hostname.endsWith('.' + h));
+// الرابط الأول يجب أن يكون docs.google.com/spreadsheets/... (هذا كل ما تبنيه الواجهة — راجع toCsvUrl
+// في gsheet-workflow.js). جوجل يعيد توجيه التصدير إلى خوادم *.googleusercontent.com، فهي وحدها
+// المسموحة بعد إعادة التوجيه. أُزيل السماح العام بـ *.google.com (كان يشمل نطاقات محتوى المستخدمين
+// مثل sites.google.com) وصار نوع المحتوى المُعاد ثابتاً CSV حتى لا يُخدَم أي HTML من أصل البرنامج.
+const GSHEET_MAX_BYTES = 20 * 1024 * 1024;
+function isGsheetStartUrl(u) {
+  return u.protocol === 'https:' && u.hostname.toLowerCase() === 'docs.google.com' && /^\/spreadsheets\//.test(u.pathname);
 }
-function isPrivateOrReservedIp(hostname) {
-  if (hostname === 'localhost') return true;
-  if (/^\d+\.\d+\.\d+\.\d+$/.test(hostname)) {
-    const parts = hostname.split('.').map(Number);
-    if (parts[0] === 127) return true;
-    if (parts[0] === 10) return true;
-    if (parts[0] === 169 && parts[1] === 254) return true;
-    if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
-    if (parts[0] === 192 && parts[1] === 168) return true;
-    if (parts[0] === 0 || parts[0] === 100) return true;
-    if (parts[0] >= 224) return true;
-  }
-  return false;
+function isGsheetRedirectHost(u) {
+  const h = u.hostname.toLowerCase();
+  return u.protocol === 'https:' && (h === 'docs.google.com' || h.endsWith('.googleusercontent.com'));
 }
-function isGsheetUrlSafe(rawUrl) {
-  let parsed;
-  try { parsed = new URL(rawUrl); } catch (e) { return { ok: false, reason: 'رابط غير صالح' }; }
-  if (parsed.protocol !== 'https:') return { ok: false, reason: 'يجب أن يكون الرابط HTTPS' };
-  if (!isGsheetAllowedHost(parsed.hostname)) return { ok: false, reason: 'النطاق غير مسموح' };
-  if (isPrivateOrReservedIp(parsed.hostname)) return { ok: false, reason: 'لا يُسمح بالوصول إلى عناوين خاصة' };
-  return { ok: true, reason: '', url: parsed.toString() };
-}
-app.get('/gsheet-csv', requireAuth, (req, res) => {
-  const target0 = String(req.query.url || '');
-  const urlCheck = isGsheetUrlSafe(target0);
-  if (!urlCheck.ok) return res.status(400).json({ error: 'رابط غير صالح — ' + urlCheck.reason });
-  if (!/^\/(spreadsheets|file)\//.test(new URL(target0).pathname)) {
-    return res.status(400).json({ error: 'رابط غير صالح — يجب أن يكون رابط Google Docs Spreadsheet' });
+app.get('/gsheet-csv', requireAuth, gsheetLimiter, (req, res) => {
+  let start;
+  try { start = new URL(String(req.query.url || '')); } catch (e) { start = null; }
+  if (!start || !isGsheetStartUrl(start)) {
+    return res.status(400).json({ error: 'رابط غير صالح — يجب أن يكون رابط Google Docs Spreadsheet (https://docs.google.com/spreadsheets/...)' });
   }
   let hops = 0;
+  let done = false;
+  function fail(status, msg) {
+    if (done) return;
+    done = true;
+    if (!res.headersSent) res.status(status).json({ error: msg });
+    else res.end();
+  }
   function fetchCsv(target) {
-    const safeCheck = isGsheetUrlSafe(target);
-    if (!safeCheck.ok) {
-      if (!res.headersSent) res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ error: 'اعادة توجيه لنطاق غير مسموح — ' + safeCheck.reason }));
-    }
     const req2 = https.get(target, { headers: { 'User-Agent': 'Mozilla/5.0' }, timeout: 25000 }, remoteRes => {
-      if (remoteRes.statusCode >= 300 && remoteRes.statusCode < 400 && remoteRes.headers.location && hops < 5) {
-        hops++;
+      const status = remoteRes.statusCode || 0;
+      if (status >= 300 && status < 400 && remoteRes.headers.location) {
+        remoteRes.resume(); // تفريغ جسم الرد حتى يُحرَّر الاتصال
+        if (++hops > 5) return fail(502, 'إعادة توجيه كثيرة جداً من جوجل');
         let next;
-        try { next = new URL(remoteRes.headers.location, target).toString(); }
-        catch (e) {
-          if (!res.headersSent) res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-          return res.end(JSON.stringify({ error: 'رابط redirect غير صالح' }));
+        try { next = new URL(remoteRes.headers.location, target); } catch (e) { return fail(400, 'رابط redirect غير صالح'); }
+        if (!isGsheetRedirectHost(next)) {
+          return fail(403, 'اعادة توجيه لنطاق غير مسموح — تأكد أن الشيت منشور أو مشارك "لأي شخص لديه الرابط"');
         }
         return fetchCsv(next);
       }
-      try {
-        const finalUrl = new URL(target);
-        if (!isGsheetAllowedHost(finalUrl.hostname)) {
-          if (!res.headersSent) res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
-          return res.end(JSON.stringify({ error: 'النطاق النهائي غير مسموح به' }));
-        }
-      } catch (e) {}
-      res.writeHead(remoteRes.statusCode || 200, {
-        'Content-Type': remoteRes.headers['content-type'] || 'text/csv; charset=utf-8',
-        'Cache-Control': 'no-store'
+      if (status < 200 || status >= 300) {
+        remoteRes.resume();
+        return fail(502, 'جوجل رد بالحالة ' + status + ' — تأكد من صلاحية مشاركة الشيت');
+      }
+      done = true;
+      res.writeHead(200, {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Disposition': 'attachment; filename="sheet.csv"',
+        'Cache-Control': 'no-store',
       });
-      remoteRes.pipe(res);
+      let total = 0;
+      remoteRes.on('data', chunk => {
+        total += chunk.length;
+        if (total > GSHEET_MAX_BYTES) { remoteRes.destroy(); res.destroy(); return; }
+        res.write(chunk);
+      });
+      remoteRes.on('end', () => res.end());
+      remoteRes.on('error', () => res.destroy());
     });
-    req2.on('error', err => {
-      if (!res.headersSent) res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ error: 'تعذّر جلب شيت جوجل: ' + err.message }));
-    });
+    req2.on('error', err => fail(502, 'تعذّر جلب شيت جوجل: ' + err.message));
     req2.on('timeout', function () { this.destroy(new Error('timeout')); });
   }
-  fetchCsv(target0);
+  fetchCsv(start);
 });
 
 /* ===================== إشعار اعتماد شيت جوجل (Apps Script Web App) =====================
@@ -213,7 +199,16 @@ app.get('/gsheet-csv', requireAuth, (req, res) => {
 const GSHEET_APPROVE_WEBHOOK_URL = process.env.GSHEET_APPROVE_WEBHOOK_URL || '';
 const GSHEET_APPROVE_SECRET = process.env.GSHEET_APPROVE_SECRET || '';
 
-app.post('/gsheet-approve-notify', requireAuth, express.json(), (req, res) => {
+// المسموح لإشعار Apps Script: script.google.com ثم إعادة توجيهه المعتادة لـ script.googleusercontent.com.
+function isAppsScriptHost(u) {
+  const h = u.hostname.toLowerCase();
+  return u.protocol === 'https:' && (h === 'script.google.com' || h === 'script.googleusercontent.com');
+}
+app.post('/gsheet-approve-notify', requireAuth, gsheetLimiter, (req, res, next) => {
+  // اعتماد العملاء يتم من شاشة العملاء — من لا يملك صلاحيتها لا يرسل إشعار اعتماد للشيت.
+  if (!roleCanAccessView(req.user.role, 'clients')) return res.status(403).json({ ok: false, error: 'ليست لديك صلاحية كافية' });
+  next();
+}, (req, res) => {
   const clientId = String((req.body && req.body.clientId) || '').trim();
   const sheetName = String((req.body && req.body.sheetName) || '').trim();
   if (!clientId) return res.status(400).json({ ok: false, error: 'clientId مطلوب' });
@@ -223,10 +218,18 @@ app.post('/gsheet-approve-notify', requireAuth, express.json(), (req, res) => {
   try { target = new URL(GSHEET_APPROVE_WEBHOOK_URL); } catch (e) {
     return res.status(500).json({ ok: false, error: 'رابط Apps Script غير صالح' });
   }
+  if (!isAppsScriptHost(target)) {
+    return res.status(500).json({ ok: false, error: 'GSHEET_APPROVE_WEBHOOK_URL يجب أن يكون رابط https://script.google.com/...' });
+  }
   const payload = JSON.stringify({ secret: GSHEET_APPROVE_SECRET, clientId, sheetName, statusText: 'معتمد' });
 
   function callScript(url, hops) {
     let u; try { u = new URL(url); } catch (e) { return res.status(500).json({ ok: false, error: 'رابط إعادة توجيه غير صالح' }); }
+    // السر يُرسل في جسم الطلب، فلا نتبع أي إعادة توجيه خارج نطاقات Apps Script
+    if (!isAppsScriptHost(u)) {
+      if (!res.headersSent) res.status(502).json({ ok: false, error: 'إعادة توجيه لنطاق غير مسموح من Apps Script' });
+      return;
+    }
     const reqOut = https.request(u, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) },

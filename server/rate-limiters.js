@@ -69,4 +69,14 @@ const qrStatusLimiter = rateLimit({
   message: { status: 'expired' },
 });
 
-module.exports = { qrStatusLimiter, authLimiter, licenseLimiter, storageLimiter, aiLimiter, emailLimiter, arkkanLimiter };
+// بروكسي شيتات جوجل (/gsheet-csv) وإشعار الاعتماد: كل طلب يفتح اتصالاً خارجياً من السيرفر.
+// حدّ واسع يكفي التحديث الدوري للشيتات، ويمنع استخدام السيرفر كأداة جلب بلا حدود.
+const gsheetLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'طلبات شيت جوجل كثيرة جداً، يرجى الانتظار قليلاً قبل إعادة المحاولة' },
+});
+
+module.exports = { qrStatusLimiter, authLimiter, licenseLimiter, storageLimiter, aiLimiter, emailLimiter, arkkanLimiter, gsheetLimiter };

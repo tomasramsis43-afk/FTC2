@@ -16,6 +16,8 @@ const { alertAdmins } = require('../services/email');
 const DUMMY_BCRYPT_HASH_PROMISE = hashPassword('dummy-password-for-timing-equalization'); // hash حقيقي (cost 12) لمعادلة الزمن
 async function geolocateIp(ip) {
   if (!ip) return null;
+  // خصوصية: يرسل عنوان IP المستخدم لخدمة خارجية (ipwho.is). يمكن تعطيله بـ GEOIP_LOOKUP=off
+  if (String(process.env.GEOIP_LOOKUP || '').toLowerCase() === 'off') return null;
   // تجاهل عناوين IP المحلية/الخاصة — الاستعلام عنها لن يعطي نتيجة مفيدة على أي حال.
   if (/^(127\.|10\.|192\.168\.|::1$|::ffff:127\.|fc00:|fe80:)/.test(ip)) return null;
   try {
@@ -86,7 +88,9 @@ router.get('/api/2fa/status', requireAuth, async (req, res) => {
 /* ---------------- تسجيل الدخول ---------------- */
 router.post('/api/auth/login', authLimiter, async (req, res) => {
   const { username, password } = req.body || {};
-  if (!username || !password) {
+  // نوع غير نصي (مصفوفة/كائن) كان يصل إلى username.trim() فيرمي TypeError ويعيد 500
+  if (typeof username !== 'string' || typeof password !== 'string' || !username.trim() || !password
+      || username.length > 200 || password.length > 1024) {
     return res.status(400).json({ error: 'أدخل اسم المستخدم وكلمة المرور' });
   }
   try {

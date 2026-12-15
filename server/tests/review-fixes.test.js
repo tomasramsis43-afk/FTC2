@@ -49,5 +49,5 @@ test('email: تنظيف HTML يحذف السكربت والأحداث والرو
   assert.ok(sanitize); // المكتبة متاحة
   const src = read('server', 'routes', 'email.js');
   assert.ok(/sanitize-html/.test(src));
-  assert.ok(/sanitizeEmailHtml\(String\(bodyHtml\)\)/.test(src), 'admin-alert يُنظَّف أيضاً');
+  assert.ok(/sanitizeEmailHtml\(String\(bodyHtml\), \{ textOnly: true \}\)/.test(src), 'admin-alert يُنظَّف أيضاً (بلا روابط/صور)');
 });

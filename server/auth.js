@@ -11,9 +11,9 @@ if (!JWT_SECRET) {
 }
 // دعم تدوير (rotation) آمن للمفتاح: أثناء التدوير فقط، اضبط JWT_SECRET على القيمة الجديدة
 // و JWT_SECRET_PREVIOUS على القيمة القديمة معاً. كل توكن جديد يُوقَّع بالمفتاح الجديد فوراً،
-// بينما التوكنات القديمة (حتى 30 يوماً، مدة صلاحيتها القصوى) تظل تعمل عبر المحاولة بالمفتاح
-// القديم كخط رجعة، فلا يُسجَّل خروج أي مستخدم بالقوة أثناء التدوير. بعد مرور 30 يوماً على
-// التدوير (تأكد عملياً بمرور شهر كامل)، احذف JWT_SECRET_PREVIOUS نهائياً من متغيرات البيئة.
+// بينما التوكنات القديمة (حتى 7 أيام افتراضياً، أو JWT_EXPIRES_IN إن ضُبط) تظل تعمل عبر المحاولة بالمفتاح
+// القديم كخط رجعة، فلا يُسجَّل خروج أي مستخدم بالقوة أثناء التدوير. بعد انقضاء مدة الصلاحية على
+// التدوير، احذف JWT_SECRET_PREVIOUS نهائياً من متغيرات البيئة.
 const JWT_SECRET_PREVIOUS = process.env.JWT_SECRET_PREVIOUS || '';
 function verifyAnyJwtSecret(token) {
   try {
@@ -32,6 +32,9 @@ function verifyAnyJwtSecret(token) {
    يبقى هذا الحساب معطّلاً تلقائياً بدون أي تأثير على باقي النظام. */
 const EMERGENCY_ADMIN_USERNAME = process.env.EMERGENCY_ADMIN_USERNAME || '';
 const EMERGENCY_ADMIN_PASSWORD_HASH = process.env.EMERGENCY_ADMIN_PASSWORD_HASH || '';
+// إبطال كل جلسات الطوارئ فوراً دون تعطيل الحساب: غيّر EMERGENCY_TOKEN_VERSION (أي قيمة جديدة)
+// وأعد تشغيل السيرفر. كل توكن طوارئ يحمل النسخة التي صدر بها ويُرفض إن لم تطابق الحالية.
+const EMERGENCY_TOKEN_VERSION = String(process.env.EMERGENCY_TOKEN_VERSION || '0');
 
 async function verifyEmergencyAdmin(username, password) {
   if (!EMERGENCY_ADMIN_USERNAME || !EMERGENCY_ADMIN_PASSWORD_HASH) return false;
@@ -49,10 +52,10 @@ async function verifyEmergencyAdmin(username, password) {
 
 function signEmergencyToken(username) {
   // صلاحية قصيرة (8 ساعات) لتقليل نافذة الخطر لو تسرّب التوكن.
-  // لإبطال كل توكنات الطوارئ فوراً: امسح EMERGENCY_ADMIN_USERNAME من متغيرات البيئة
-  // وأعد تشغيل السيرفر — requireAuth يرفض أي توكن طوارئ لا يطابق هذا المتغيّر.
+  // لإبطال كل توكنات الطوارئ فوراً: غيّر EMERGENCY_TOKEN_VERSION (أو امسح EMERGENCY_ADMIN_USERNAME)
+  // وأعد تشغيل السيرفر — requireAuth يرفض أي توكن طوارئ لا يطابق هذين المتغيّرين.
   return jwt.sign(
-    { sub: 'emergency-admin', username, role: 'admin', emergency: true },
+    { sub: 'emergency-admin', username, role: 'admin', emergency: true, etv: EMERGENCY_TOKEN_VERSION },
     JWT_SECRET,
     { expiresIn: '8h' }
   );
@@ -87,7 +90,8 @@ async function resolveUserFromToken(token) {
   // البيئة لا تزال تطابق نفس اسم المستخدم المذكور في التوكن (تُبطَل الجلسات القديمة
   // تلقائياً لو غُيّر EMERGENCY_ADMIN_USERNAME لاحقاً).
   if (payload.emergency && payload.sub === 'emergency-admin') {
-    if (!EMERGENCY_ADMIN_USERNAME || payload.username !== EMERGENCY_ADMIN_USERNAME) {
+    if (!EMERGENCY_ADMIN_USERNAME || payload.username !== EMERGENCY_ADMIN_USERNAME
+        || String(payload.etv || '0') !== EMERGENCY_TOKEN_VERSION) {
       const err = new Error('انتهت صلاحية الجلسة، يرجى تسجيل الدخول مجدداً'); err.status = 401; throw err;
     }
     return { sub: 'emergency-admin', username: payload.username, role: 'admin' };
@@ -99,7 +103,7 @@ async function resolveUserFromToken(token) {
     const err = new Error('انتهت صلاحية الجلسة، يرجى تسجيل الدخول مجدداً'); err.status = 401; throw err;
   }
   // الحساب معطّل من طرف المدير: نقطع الجلسة فوراً حتى لو كان التوكن لا يزال صالحاً،
-  // بدل انتظار انتهاء صلاحيته (30 يوماً).
+  // بدل انتظار انتهاء صلاحيته.
   if (dbUser.is_active === false) {
     const err = new Error('هذا الحساب معطّل حالياً، تواصل مع المدير'); err.status = 401; throw err;
   }
