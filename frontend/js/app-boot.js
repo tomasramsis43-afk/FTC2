@@ -240,15 +240,15 @@ function showLicenseScreen(errorMsg){
 }
 
 async function ensureServerLoginThenStart(){
-  const saved = (()=>{ try{ return sessionStorage.getItem('serverAuthToken'); }catch(e){ return null; } })();
+  const saved = (()=>{ try{ return AUTH_STORE.getItem('serverAuthToken'); }catch(e){ return null; } })();
   if(saved){
     SERVER_AUTH_TOKEN = saved;
     try{
       const res = await fetch(API_BASE + '/api/storage/settings', { headers: { Authorization: 'Bearer ' + saved } });
       if(res.ok){
         try{
-          SERVER_AUTH_USERNAME = sessionStorage.getItem('serverAuthUsername') || null;
-          SERVER_AUTH_ROLE = normalizeRole(sessionStorage.getItem('serverAuthRole'));
+          SERVER_AUTH_USERNAME = AUTH_STORE.getItem('serverAuthUsername') || null;
+          SERVER_AUTH_ROLE = normalizeRole(AUTH_STORE.getItem('serverAuthRole'));
         }catch(e){ SERVER_AUTH_ROLE = 'staff'; }
         $('#server-login-screen').style.display = 'none';
         await startApp();
@@ -259,19 +259,19 @@ async function ensureServerLoginThenStart(){
       // جديداً، لأن هذا رفض فعلي وليس مجرد تعذّر اتصال.
       SERVER_AUTH_TOKEN = null;
       try{
-        sessionStorage.removeItem('serverAuthToken');
-        sessionStorage.removeItem('serverAuthUsername');
-        sessionStorage.removeItem('serverAuthRole');
+        AUTH_STORE.removeItem('serverAuthToken');
+        AUTH_STORE.removeItem('serverAuthUsername');
+        AUTH_STORE.removeItem('serverAuthRole');
       }catch(e){ console.error('[Purchases] Failed to clear session on 401:', e); }
-      showServerLoginScreen(null);
+      showServerLoginScreen('انتهت صلاحية الجلسة، يرجى تسجيل الدخول مجدداً');
       return;
     }catch(e){
       // تعذّر اتصال فعلي بالسيرفر (لا رد إطلاقاً، مثل انقطاع الإنترنت) — الجلسة نفسها قد تكون
       // لا تزال صالحة تماماً، فلا داعي لإجبار المستخدم على إعادة الدخول لمجرد انقطاع مؤقت. نكمل
       // بنفس بيانات الجلسة المحفوظة، وندخل تلقائياً في وضع "العمل من الجهاز فقط".
       try{
-        SERVER_AUTH_USERNAME = sessionStorage.getItem('serverAuthUsername') || null;
-        SERVER_AUTH_ROLE = normalizeRole(sessionStorage.getItem('serverAuthRole'));
+        SERVER_AUTH_USERNAME = AUTH_STORE.getItem('serverAuthUsername') || null;
+        SERVER_AUTH_ROLE = normalizeRole(AUTH_STORE.getItem('serverAuthRole'));
       }catch(e2){ SERVER_AUTH_ROLE = 'staff'; }
       setManualOfflineMode(true);
       showToast('تعذّر الاتصال بالسيرفر — تم المتابعة تلقائياً بوضع العمل من الجهاز فقط');
@@ -382,9 +382,9 @@ async function openQrLoginModal(){
           SERVER_AUTH_USERNAME = pollData.username;
           SERVER_AUTH_ROLE = normalizeRole(pollData.role);
           try{
-            sessionStorage.setItem('serverAuthToken', pollData.token);
-            sessionStorage.setItem('serverAuthUsername', SERVER_AUTH_USERNAME);
-            sessionStorage.setItem('serverAuthRole', SERVER_AUTH_ROLE);
+            AUTH_STORE.setItem('serverAuthToken', pollData.token);
+            AUTH_STORE.setItem('serverAuthUsername', SERVER_AUTH_USERNAME);
+            AUTH_STORE.setItem('serverAuthRole', SERVER_AUTH_ROLE);
           }catch(e){ console.error('[QR Login] Failed to store session token:', e); }
           modal.style.display = 'none';
           $('#server-login-screen').style.display = 'none';

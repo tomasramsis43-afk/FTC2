@@ -120,9 +120,9 @@ async function webauthnLogin(){
   SERVER_AUTH_USERNAME = data.username;
   SERVER_AUTH_ROLE = normalizeRole(data.role);
   try{
-    sessionStorage.setItem('serverAuthToken', data.token);
-    sessionStorage.setItem('serverAuthUsername', SERVER_AUTH_USERNAME);
-    sessionStorage.setItem('serverAuthRole', SERVER_AUTH_ROLE);
+    AUTH_STORE.setItem('serverAuthToken', data.token);
+    AUTH_STORE.setItem('serverAuthUsername', SERVER_AUTH_USERNAME);
+    AUTH_STORE.setItem('serverAuthRole', SERVER_AUTH_ROLE);
   }catch(e){ console.error('[Auth] Failed to store session token:', e); }
   return data;
 }
@@ -207,9 +207,9 @@ async function serverLogin(username, password, totpCode){
   SERVER_AUTH_USERNAME = data.username || username;
   SERVER_AUTH_ROLE = normalizeRole(data.role);
   try{
-    sessionStorage.setItem('serverAuthToken', data.token);
-    sessionStorage.setItem('serverAuthUsername', SERVER_AUTH_USERNAME);
-    sessionStorage.setItem('serverAuthRole', SERVER_AUTH_ROLE);
+    AUTH_STORE.setItem('serverAuthToken', data.token);
+    AUTH_STORE.setItem('serverAuthUsername', SERVER_AUTH_USERNAME);
+    AUTH_STORE.setItem('serverAuthRole', SERVER_AUTH_ROLE);
   }catch(e){ console.error('[Auth] Failed to store session token:', e); }
   // نحفظ (بشكل غير قابل للعكس) تجزئة لكلمة المرور محلياً على هذا الجهاز فقط، حتى يمكن لاحقاً
   // فتح البرنامج بلا إنترنت إطلاقاً بنفس اسم المستخدم/كلمة المرور — راجع tryOfflineLogin أسفله.

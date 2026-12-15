@@ -133,9 +133,9 @@ $('#btn-logout')?.addEventListener('click', async ()=>{
     SERVER_AUTH_TOKEN = null;
     SERVER_AUTH_USERNAME = null;
     SERVER_AUTH_ROLE = null;
-    try{ sessionStorage.removeItem('serverAuthToken'); }catch(e){}
-    try{ sessionStorage.removeItem('serverAuthUsername'); }catch(e){}
-    try{ sessionStorage.removeItem('serverAuthRole'); }catch(e){}
+    try{ AUTH_STORE.removeItem('serverAuthToken'); }catch(e){}
+    try{ AUTH_STORE.removeItem('serverAuthUsername'); }catch(e){}
+    try{ AUTH_STORE.removeItem('serverAuthRole'); }catch(e){}
     try{ sessionStorage.removeItem('pendingQrLoginSession'); }catch(e){}
     try{ if(typeof disconnectRealtimeEvents==='function') disconnectRealtimeEvents(); }catch(e){}
     try{ if(typeof setManualOfflineMode==='function') setManualOfflineMode(false); }catch(e){}
