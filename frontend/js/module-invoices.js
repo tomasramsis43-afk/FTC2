@@ -1046,9 +1046,9 @@ if($('#btn-save-reception-restrictions')) $('#btn-save-reception-restrictions').
   });});
 /* ---------------- تنظيف السجلات القديمة (سجل المراجعة/المحذوفات) — أدمن فقط، يدوي بالكامل ---------------- */
 const PRUNE_RECORDS_CONFIG = [
-  { key: 'auditLog', label: 'سجل المراجعة (auditLog)', defaultDays: 730, warning: null },
-  { key: 'deletedVaultTx', label: 'حركات خزنة محذوفة (deletedVaultTx)', defaultDays: 365, warning: null },
-  { key: 'deletedInvoices', label: 'فواتير محذوفة (deletedInvoices)', defaultDays: 2190, warning: '⚠️ يجب الاحتفاظ بالفواتير 6 سنوات على الأقل بموجب لوائح ضريبة القيمة المضافة/ZATCA — راجع محاسبك قبل تقصير هذه المدة.' },
+  { key: 'auditLog', label: 'سجل المراجعة', defaultDays: 730, warning: null },
+  { key: 'deletedVaultTx', label: 'حركات خزنة محذوفة', defaultDays: 365, warning: null },
+  { key: 'deletedInvoices', label: 'فواتير محذوفة', defaultDays: 2190, warning: '⚠️ يجب الاحتفاظ بالفواتير 6 سنوات على الأقل بموجب لوائح ضريبة القيمة المضافة/ZATCA — راجع محاسبك قبل تقصير هذه المدة.' },
 ];
 function renderPruneRecordsPanel(){
   const wrap = $('#prune-records-rows');

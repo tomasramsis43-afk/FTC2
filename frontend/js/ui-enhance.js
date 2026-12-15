@@ -202,3 +202,50 @@
   else start();
   window.uxSelectSettingsTab = select;
 })();
+
+/* 5) الصفحات الطويلة (المحاسبة ~6000px، التقارير، الحركات المالية...): شريط «انتقال سريع»
+      أعلى الصفحة يضم عناوين أقسامها؛ النقر ينقل للقسم مباشرة بدل التمرير الطويل. */
+(function(){
+  'use strict';
+  const VIEWS = ['accounting', 'reports', 'vault', 'bags', 'companies', 'courses', 'ledger'];
+  const MIN_SECTIONS = 4;
+  function build(viewId){
+    const view = document.getElementById('view-' + viewId);
+    if(!view || view.querySelector(':scope > .ux-jump')) return;
+    const panels = Array.from(view.querySelectorAll(':scope > .panel:not(.page-head)')).filter(p => p.offsetParent !== null && p.querySelector('h3'));
+    if(panels.length < MIN_SECTIONS) return;
+    const bar = document.createElement('nav');
+    bar.className = 'ux-jump';
+    bar.setAttribute('aria-label', 'انتقال سريع لأقسام الصفحة');
+    panels.forEach((p, i)=>{
+      const h = p.querySelector('h3');
+      const label = h.textContent.replace(/[▾▼]/g, '').replace(/\s+/g, ' ').trim();
+      if(!label) return;
+      if(!p.id) p.id = 'ux-sec-' + viewId + '-' + i;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label.length > 38 ? label.slice(0, 36) + '…' : label;
+      b.title = label;
+      b.addEventListener('click', ()=>{
+        if(p.classList.contains('collapsed')){ const t = p.querySelector('.panel-collapse-toggle, [data-collapse-toggle]'); if(t) t.click(); }
+        const y = p.getBoundingClientRect().top + window.scrollY - 120;
+        window.scrollTo({ top: y, behavior: 'smooth' });
+      });
+      bar.appendChild(b);
+    });
+    const head = view.querySelector(':scope > .page-head');
+    if(head) head.after(bar); else view.prepend(bar);
+  }
+  function onView(){
+    const active = document.querySelector('.view.active');
+    if(!active) return;
+    const id = active.id.replace(/^view-/, '');
+    if(VIEWS.includes(id)) setTimeout(()=> build(id), 300);
+  }
+  function start(){
+    document.addEventListener('click', e=>{ if(e.target.closest && e.target.closest('[data-view]')) setTimeout(onView, 50); });
+    onView();
+  }
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
+})();

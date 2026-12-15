@@ -597,7 +597,7 @@ async function loadData(cacheOnly){
   }catch(e){
     if(e && e.isDecryptFailure){
       decryptFailedKeys.push('auditLog');
-      const err = new Error('تعذّر فك تشفير البيانات المحفوظة (auditLog) على هذا الجهاز');
+      const err = new Error('تعذّر فك تشفير سجل المراجعة المحفوظ على هذا الجهاز');
       err.isDecryptFailure = true;
       err.failedKeys = ['auditLog'];
       throw err;

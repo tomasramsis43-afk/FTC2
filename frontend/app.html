@@ -880,7 +880,7 @@
         <button class="btn btn-gold btn-sm" id="btn-vault-lock">قفل الفترة حتى هذا التاريخ</button>
         <button class="btn btn-ghost btn-sm" id="btn-vault-unlock">فتح القفل (صلاحية استثنائية)</button>
         <span class="spacer"></span>
-        <button class="btn btn-ghost btn-sm" id="btn-show-voided">سجل الحركات الملغاة (Soft Delete)</button>
+        <button class="btn btn-ghost btn-sm" id="btn-show-voided">سجل الحركات الملغاة</button>
       </div>
     </div>
 
@@ -1852,7 +1852,7 @@
       </div>
     </div>
     <div class="panel" style="border-right:4px solid var(--gold-dark);">
-      <h3 style="margin:0 0 6px;">تقرير أعمار الديون (Aging Report)</h3>
+      <h3 style="margin:0 0 6px;">تقرير أعمار الديون</h3>
       <div class="hint hint-info" style="margin-top:0;">يوضح المبالغ المتبقية على العملاء (غير الموقوفين وغير الملغيين) مصنّفة حسب عدد الأيام منذ تاريخ التسجيل — لمتابعة التحصيل بأولوية واضحة.</div>
       <div class="grid-cards" id="aging-summary-cards"></div>
       <div class="table-scroll">
@@ -1864,7 +1864,7 @@
     </div>
 
     <div class="panel" style="border-right:4px solid var(--navy);">
-      <h3 style="margin:0 0 6px;">مقارنة سنة بسنة (Year-over-Year)</h3>
+      <h3 style="margin:0 0 6px;">مقارنة سنة بسنة</h3>
       <div class="toolbar">
         <div class="field" style="max-width:140px;"><label>السنة</label>
           <select id="yoy-year"></select>
@@ -1882,7 +1882,7 @@
     </div>
 
     <div class="panel" style="border-right:4px solid var(--red);">
-      <h3 style="margin:0 0 6px;">حاسبة نقطة التعادل (Break-even)</h3>
+      <h3 style="margin:0 0 6px;">حاسبة نقطة التعادل</h3>
       <div class="hint hint-info" style="margin-top:0;">تحسب عدد المتدربين المطلوب تسجيلهم لتغطية المصاريف الثابتة، بناءً على متوسط دخل المركز الفعلي لكل متدرب. المصروف الثابت المقترح تلقائياً هو متوسط آخر 3 أشهر فعلية من الحركات المالية (نوع "صرف") — يمكنك تعديله يدوياً لو عندك رقم أدق (مثلاً استبعاد مصاريف غير متكررة).</div>
       <div class="formgrid" style="align-items:end;">
         <div class="field" style="max-width:220px;"><label>المصاريف الشهرية الثابتة</label><input type="number" id="be-fixed-cost" min="0" step="1"></div>
@@ -1950,7 +1950,7 @@
 
     <div class="panel" style="border-right:4px solid var(--teal);">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:6px;">
-        <h3 style="margin:0;">قائمة التدفقات النقدية (Cash Flow Statement)</h3>
+        <h3 style="margin:0;">قائمة التدفقات النقدية</h3>
         <div style="display:flex; gap:8px;">
           <button class="btn btn-ghost btn-sm" id="btn-export-cashflow">تصدير CSV</button>
           <button class="btn btn-gold btn-sm" id="btn-print-cashflow">طباعة PDF</button>
@@ -1971,7 +1971,7 @@
       </div>
 
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin:10px 0 6px;">
-        <h4 style="margin:0; color:var(--navy);">ذمم العملاء المدينة (Accounts Receivable)</h4>
+        <h4 style="margin:0; color:var(--navy);">ذمم العملاء المدينة</h4>
         <div style="display:flex; gap:8px;">
           <button class="btn btn-ghost btn-sm" id="btn-export-ar">تصدير CSV</button>
           <button class="btn btn-gold btn-sm" id="btn-print-ar">طباعة PDF</button>
@@ -1986,7 +1986,7 @@
       </div>
 
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin:22px 0 6px;">
-        <h4 style="margin:0; color:var(--navy);">ذمم الموردين الدائنة (Accounts Payable)</h4>
+        <h4 style="margin:0; color:var(--navy);">ذمم الموردين الدائنة</h4>
         <div style="display:flex; gap:8px;">
           <button class="btn btn-ghost btn-sm" id="btn-export-ap">تصدير CSV</button>
           <button class="btn btn-gold btn-sm" id="btn-print-ap">طباعة PDF</button>
@@ -2379,7 +2379,7 @@
         <div style="display:flex; align-items:flex-end; gap:8px; flex-wrap:wrap;">
           <div>
             <label for="fix-arkkan-user" style="font-size:12px; color:var(--text-muted);">اسم مستخدم بوابة الحقيبة</label>
-            <input type="text" id="fix-arkkan-user" autocomplete="off" spellcheck="false" placeholder="Username" style="width:190px; margin-top:4px;">
+            <input type="text" id="fix-arkkan-user" autocomplete="off" spellcheck="false" placeholder="اسم المستخدم" style="width:190px; margin-top:4px;">
           </div>
           <div>
             <label for="fix-arkkan-pass" style="font-size:12px; color:var(--text-muted);">كلمة المرور</label>
@@ -2388,7 +2388,7 @@
           <button type="button" class="btn btn-gold btn-sm" id="btn-arkkan-save-creds">💾 حفظ</button>
           <span id="arkkan-creds-feedback" style="font-size:12px;"></span>
         </div>
-        <div class="hint" style="margin:8px 0 0;">يُرفع الرفع فقط لحساب مُدخل. تُحفظ البيانات في إعدادات البرنامج على جهازك ولا تُعرض في أي سجل، وبديل أفضل أمنياً: وضع <code class="mono">ARKKAN_USER</code> و <code class="mono">ARKKAN_PASS</code> كمتغيرات بيئة أو في ملف <code class="mono">.env</code> بجانب الوكيل (عندئذٍ لا تُحفظ هنا). يُنصح بتغيير كلمة المرور دورياً.</div>
+        <div class="hint" style="margin:8px 0 0;">تُستخدم هذه البيانات فقط لتسجيل الدخول إلى أركان. تُحفظ في إعدادات البرنامج على هذا الجهاز ولا تظهر في أي سجل. يُنصح بتغيير كلمة المرور دورياً.</div>
       </div>
       <div class="cred-box">
         <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
@@ -2398,7 +2398,7 @@
         <div style="display:flex; align-items:flex-end; gap:8px; flex-wrap:wrap;">
           <div>
             <label for="fix-arkkan-bases-user" style="font-size:12px; color:var(--text-muted);">اسم مستخدم إدارة النظام</label>
-            <input type="text" id="fix-arkkan-bases-user" autocomplete="off" spellcheck="false" placeholder="Username" style="width:190px; margin-top:4px;">
+            <input type="text" id="fix-arkkan-bases-user" autocomplete="off" spellcheck="false" placeholder="اسم المستخدم" style="width:190px; margin-top:4px;">
           </div>
           <div>
             <label for="fix-arkkan-bases-pass" style="font-size:12px; color:var(--text-muted);">كلمة المرور</label>
