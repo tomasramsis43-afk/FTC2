@@ -201,3 +201,16 @@ html[lang="en"] nav.tabs:not(.collapsed) .nav-collapse-toggle::after { content: 
 html[dir="ltr"] .table-scroll:has(> table > tbody:empty)::after { direction: ltr; }
 /* أرقام عربية-هندية مع نص لاتيني: نفس الخط */
 html[lang="en"] body { font-feature-settings: "tnum" 1; }
+
+/* مربعات اختيار عليها style="width:auto" (مثل «ربط بعميل مسجّل» في نافذة الحركة المالية):
+   مع appearance:none لا يوجد عرض طبيعي، فينضغط المربع داخل الـ label المرن لشريط رفيع ~6px.
+   نثبّت المقاس بغض النظر عن العرض المكتوب داخل العنصر. */
+input[type="checkbox"][style*="width"] {
+  width: 16px !important;
+  height: 16px !important;
+  min-width: 16px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 4px;
+  flex: none !important;
+}
