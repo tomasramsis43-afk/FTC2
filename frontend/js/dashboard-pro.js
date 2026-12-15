@@ -158,7 +158,7 @@
   }
 
   function deltaChip(cur, prev, label){
-    if(!prev && !cur) return `<span class="pro-delta flat">—</span>`;
+    if(!prev && !cur) return ''; // لا شيء للمقارنة — بلا شارة
     if(!prev) return `<span class="pro-delta up">جديد</span>`;
     const p = ((cur - prev) / Math.abs(prev)) * 100;
     const cls = p > 0.5 ? 'up' : p < -0.5 ? 'down' : 'flat';
@@ -281,7 +281,7 @@
         ? window.balanceOfAsOf('vault', t) + window.balanceOfAsOf('bank', t)
         : (typeof window.balanceOf === 'function' ? window.balanceOf('vault') + window.balanceOf('bank') : 0);
       const threshold = settingsObj().lowBalanceThreshold != null ? settingsObj().lowBalanceThreshold : 5000;
-      counts.lowBalance = sum < threshold;
+      counts.lowBalance = (typeof window.isLowLiquidity === 'function') ? window.isLowLiquidity(sum, threshold) : sum < threshold;
     }catch(e){}
     return counts;
   }
@@ -345,7 +345,7 @@
           </div>
           <div class="pro-hero-value-row">
             <span class="pro-hero-label">صافي التدفق النقدي</span>
-            <strong class="pro-hero-value ${S.net >= 0 ? 'pos' : 'neg'}">${S.net >= 0 ? '+' : '−'}${esc(money(Math.abs(S.net)))} <small>﷼</small></strong>
+            <strong class="pro-hero-value ${S.net > 0 ? 'pos' : S.net < 0 ? 'neg' : ''}">${S.net > 0 ? '+' : S.net < 0 ? '−' : ''}${esc(money(Math.abs(S.net)))} <small>﷼</small></strong>
             ${deltaChip(S.net, S.prevNet, 'الفترة السابقة')}
           </div>
           <div class="pro-hero-chart">${spark}</div>

@@ -121,7 +121,7 @@ $('#btn-logout')?.addEventListener('click', async ()=>{
     if(!chk.allSynced){
       var msg = 'لا تزال هناك بيانات لم تُحفظ نهائياً';
       if(chk.offline) msg += ' (تعذّر الوصول لقاعدة البيانات المحلية)';
-      else msg += ` (معلّق: kv=${chk.kvPending||0} / سجلات=${chk.recPending||0})`;
+      else msg += ` (${(chk.kvPending||0)+(chk.recPending||0)} تغيير بانتظار الحفظ)`;
       msg += ' — هل تريد تسجيل الخروج الآن على مسؤوليتك؟ قد تُفقد البيانات غير المتزامنة.';
       if(!await customConfirm(msg)) return;
     }

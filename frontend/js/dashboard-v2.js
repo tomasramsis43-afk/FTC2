@@ -156,7 +156,7 @@ function d2UpcomingCourses(limit){
 
 /* ---------------- مكوّنات الرسم ---------------- */
 function d2Delta(cur, prev, prevLabel){
-  if(!prev && !cur) return '<span class="dash2-delta flat">—</span>';
+  if(!prev && !cur) return ''; // لا شيء للمقارنة — بلا شارة (كانت «—» تُربك)
   if(!prev) return `<span class="dash2-delta up" title="لا توجد بيانات في ${escapeHtml(prevLabel)}">جديد</span>`;
   const p = ((cur - prev) / Math.abs(prev)) * 100;
   const cls = p > 0.5 ? 'up' : p < -0.5 ? 'down' : 'flat';
@@ -335,7 +335,7 @@ function renderDashboardV2(){
       const liquid = balanceOf('vault') + balanceOf('bank') + balanceOf('network') + balanceOf('network2');
       const threshold = settings.lowBalanceThreshold ?? 5000;
       const t0 = todayISO();
-      const low = (balanceOfAsOf('vault', t0) + balanceOfAsOf('bank', t0)) < threshold; /* نفس شرط تنبيه انخفاض الرصيد */
+      const low = isLowLiquidity(balanceOfAsOf('vault', t0) + balanceOfAsOf('bank', t0), threshold); /* نفس شرط تنبيه انخفاض الرصيد */
       kpis.push(d2Kpi({ icon: 'vault', label: 'السيولة المتاحة', nav: 'vault', tone: low ? 'danger' : '', hint: 'فتح الخزنة',
         value: `${fmt(liquid)} <small>﷼</small>`, sub: low ? 'الخزنة والبنك أقل من الحد الأدنى' : 'خزنة + بنك + شبكة · الآن' }));
     }

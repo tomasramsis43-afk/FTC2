@@ -310,7 +310,7 @@ function renderSmartAlerts(){
   const today = todayISO();
   const liquid = balanceOfAsOf('vault', today) + balanceOfAsOf('bank', today);
   const threshold = settings.lowBalanceThreshold ?? 5000;
-  if(liquid < threshold){
+  if(isLowLiquidity(liquid, threshold)){
     alerts.push({key:'low-balance', level:'red', icon:'payments', text:`رصيد الخزنة والبنك (${fmt(liquid)}) أقل من الحد الأدنى المحدد (${fmt(threshold)})`, view:'vault'});
   }
 

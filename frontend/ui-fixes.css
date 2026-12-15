@@ -19,3 +19,40 @@
 .field input[type="radio"], .toolbar input[type="radio"] { border-radius: 50%; }
 .login-box .field input[type="checkbox"] { background: transparent; border: 1.5px solid var(--auth-text-dim); }
 .login-box .field input[type="checkbox"]:checked { background: var(--auth-cyan); border-color: var(--auth-cyan); }
+
+/* ── الهيدر: تخفيف الازدحام ──
+   - رقم إصدار الكاش (SW) معلومة تقنية لا تهم المستخدم.
+   - شريحة «الفترة» تكرار لفلتر السنة الظاهر بجانبها مباشرة.
+   - التراجع/التقدم/إلغاء الفلاتر/الإشعارات أيقونات فقط (التسمية في التلميح وaria-label). */
+#sw-version-chip,
+#fiscal-period-chip { display: none !important; }
+.topbar-user #btn-undo > span,
+.topbar-user #btn-redo > span,
+.topbar-user #btn-clear-all-filters > span,
+.topbar-user #btn-notifications > span:not(.notif-badge) { display: none; }
+.topbar-user #btn-undo,
+.topbar-user #btn-redo,
+.topbar-user #btn-clear-all-filters,
+.topbar-user #btn-notifications { width: 36px; min-width: 36px; padding: 0; justify-content: center; }
+
+/* تسجيل الخروج أصبح داخل قائمة المستخدم */
+.user-menu-sep { height: 1px; background: var(--border); margin: 4px 6px; }
+.user-menu-dropdown #btn-logout {
+  width: 100%;
+  padding: 9px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--danger, #dc2626);
+  justify-content: flex-start;
+  font-size: 13px;
+}
+.user-menu-dropdown #btn-logout:hover { background: color-mix(in srgb, var(--danger, #dc2626) 8%, transparent); }
+
+/* ── لوحة التحكم: ست بطاقات مؤشرات كانت تترك بطاقة يتيمة في صف مستقل (5 + 1) ── */
+@media (min-width: 901px) {
+  .dash2-kpis:has(> :nth-child(6):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 1800px) {
+  .dash2-kpis:has(> :nth-child(6):last-child) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
