@@ -314,6 +314,12 @@ const API_BASE = ''; // فارغ = نفس عنوان الموقع (الخادم 
 let SERVER_AUTH_TOKEN = null; // يُملأ بعد نجاح تسجيل الدخول على الخادم
 let SERVER_AUTH_USERNAME = null; // اسم المستخدم كما أرجعه الخادم عند تسجيل الدخول
 let SERVER_AUTH_ROLE = null; // صلاحية المستخدم كما أرجعها الخادم — هي المرجع الوحيد للصلاحيات الآن
+/* مكان حفظ جلسة الدخول: في نسخة سطح المكتب (الخادم المحلي على 127.0.0.1:17532) نحفظها في
+   localStorage فتبقى بعد إغلاق البرنامج حتى تنتهي صلاحيتها على الخادم المحلي (30 يوماً)، بدل
+   مطالبة المستخدم بالدخول من جديد كل مرة يفتح البرنامج. في نسخة الويب تبقى في sessionStorage
+   (تُمسح بإغلاق التبويب) لأن الجهاز قد يكون مشتركاً. */
+const IS_DESKTOP_LOCAL = (()=>{ try{ return /^(127\.0\.0\.1|localhost)$/.test(location.hostname) && location.port === '17532'; }catch(e){ return false; } })();
+const AUTH_STORE = (()=>{ try{ return IS_DESKTOP_LOCAL ? window.localStorage : window.sessionStorage; }catch(e){ return window.sessionStorage; } })();
 /* الأدوار المدعومة: admin (كامل) / accountant (محاسب: الأقسام المالية فقط) / reception (استقبال: تسجيل بيانات فقط بدون أرقام مالية) / staff (الافتراضي القديم: كل شيء ما عدا الإعدادات والمراجعة والمحاسبة).
    يجب أن يُرجع الخادم (/api/auth/login) أحد هذه القيم بالضبط في data.role حتى يُفعَّل الدور المطلوب — أي قيمة أخرى أو فارغة تُعامل كـ staff احترازياً. */
 const VALID_ROLES = ['admin','accountant','reception','staff'];

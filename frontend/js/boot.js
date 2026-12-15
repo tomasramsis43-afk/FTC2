@@ -121,7 +121,7 @@ $('#btn-logout')?.addEventListener('click', async ()=>{
     if(!chk.allSynced){
       var msg = 'لا تزال هناك بيانات لم تُحفظ نهائياً';
       if(chk.offline) msg += ' (تعذّر الوصول لقاعدة البيانات المحلية)';
-      else msg += ` (معلّق: kv=${chk.kvPending||0} / سجلات=${chk.recPending||0})`;
+      else msg += ` (${(chk.kvPending||0)+(chk.recPending||0)} تغيير بانتظار الحفظ)`;
       msg += ' — هل تريد تسجيل الخروج الآن على مسؤوليتك؟ قد تُفقد البيانات غير المتزامنة.';
       if(!await customConfirm(msg)) return;
     }
@@ -133,9 +133,9 @@ $('#btn-logout')?.addEventListener('click', async ()=>{
     SERVER_AUTH_TOKEN = null;
     SERVER_AUTH_USERNAME = null;
     SERVER_AUTH_ROLE = null;
-    try{ sessionStorage.removeItem('serverAuthToken'); }catch(e){}
-    try{ sessionStorage.removeItem('serverAuthUsername'); }catch(e){}
-    try{ sessionStorage.removeItem('serverAuthRole'); }catch(e){}
+    try{ AUTH_STORE.removeItem('serverAuthToken'); }catch(e){}
+    try{ AUTH_STORE.removeItem('serverAuthUsername'); }catch(e){}
+    try{ AUTH_STORE.removeItem('serverAuthRole'); }catch(e){}
     try{ sessionStorage.removeItem('pendingQrLoginSession'); }catch(e){}
     try{ if(typeof disconnectRealtimeEvents==='function') disconnectRealtimeEvents(); }catch(e){}
     try{ if(typeof setManualOfflineMode==='function') setManualOfflineMode(false); }catch(e){}

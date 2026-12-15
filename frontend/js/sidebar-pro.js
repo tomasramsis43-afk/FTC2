@@ -277,7 +277,10 @@
     var stock = safe(function(){ return bagStockTotals().purchasedQty; }, null);
     if(stock !== null && isFinite(stock)){
       stock = Math.max(0, Math.round(stock));
+      // «0» البرتقالي على تركيب جديد بلا عملاء مجرد ضوضاء — نُظهره فقط حين يكون للمخزون معنى.
+      var hasBagActivity = safe(function(){ return Array.isArray(clients) && clients.length > 0; }, false);
       setBadge('bags', stock, {
+        hideZero: !hasBagActivity,
         tone: stock > 0 ? 'muted' : 'warn',
         max: 999,
         tip: stock > 0 ? (stock + ' قطعة متاحة في المخزون') : 'المخزون فارغ'

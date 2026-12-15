@@ -1,0 +1,203 @@
+/* ============================================================================
+   ui-fixes.css — إصلاحات الواجهة وتجربة الاستخدام (تُحمَّل بعد كل ملفات التنسيق).
+   كل قاعدة هنا تصحّح مشكلة محدّدة موثّقة بتعليق بجانبها.
+   ============================================================================ */
+
+/* مربعات الاختيار داخل .field كانت ترث min-height/padding حقول النص فتظهر ككبسولة طويلة فارغة */
+.field input[type="checkbox"],
+.field input[type="radio"],
+.toolbar input[type="checkbox"],
+.toolbar input[type="radio"],
+.login-box .field input[type="checkbox"] {
+  min-height: 0;
+  padding: 0;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  box-shadow: none;
+}
+.field input[type="radio"], .toolbar input[type="radio"] { border-radius: 50%; }
+.login-box .field input[type="checkbox"] { background: transparent; border: 1.5px solid var(--auth-text-dim); }
+.login-box .field input[type="checkbox"]:checked { background: var(--auth-cyan); border-color: var(--auth-cyan); }
+
+/* ── الهيدر: تخفيف الازدحام ──
+   - رقم إصدار الكاش (SW) معلومة تقنية لا تهم المستخدم.
+   - شريحة «الفترة» تكرار لفلتر السنة الظاهر بجانبها مباشرة.
+   - التراجع/التقدم/إلغاء الفلاتر/الإشعارات أيقونات فقط (التسمية في التلميح وaria-label). */
+#sw-version-chip,
+#fiscal-period-chip { display: none !important; }
+.topbar-user #btn-undo > span,
+.topbar-user #btn-redo > span,
+.topbar-user #btn-clear-all-filters > span,
+.topbar-user #btn-notifications > span:not(.notif-badge) { display: none; }
+.topbar-user #btn-undo,
+.topbar-user #btn-redo,
+.topbar-user #btn-clear-all-filters,
+.topbar-user #btn-notifications { width: 36px; min-width: 36px; padding: 0; justify-content: center; }
+
+/* تسجيل الخروج أصبح داخل قائمة المستخدم */
+.user-menu-sep { height: 1px; background: var(--border); margin: 4px 6px; }
+.user-menu-dropdown #btn-logout {
+  width: 100%;
+  padding: 9px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--danger, #dc2626);
+  justify-content: flex-start;
+  font-size: 13px;
+}
+.user-menu-dropdown #btn-logout:hover { background: color-mix(in srgb, var(--danger, #dc2626) 8%, transparent); }
+
+/* ── لوحة التحكم: ست بطاقات مؤشرات كانت تترك بطاقة يتيمة في صف مستقل (5 + 1) ── */
+@media (min-width: 901px) {
+  .dash2-kpis:has(> :nth-child(6):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 1800px) {
+  .dash2-kpis:has(> :nth-child(6):last-child) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+
+/* ── القائمة الجانبية ── */
+/* زر «طي القائمة»: كانت أيقونته ترث خلفية أيقونات التنقل فتظهر كدائرة باهتة فارغة */
+nav.tabs .nav-collapse-toggle { justify-content: center; }
+nav.tabs .nav-collapse-toggle svg {
+  width: 15px !important; height: 15px !important;
+  padding: 0 !important; background: none !important; border-radius: 0 !important;
+  opacity: .9 !important; flex: none;
+}
+/* القائمة على اليمين: الطي يكون نحو اليمين (»)، والتوسيع نحو اليسار («) */
+nav.tabs:not(.collapsed) .nav-collapse-toggle svg { transform: scaleX(-1); }
+html[dir="ltr"] nav.tabs:not(.collapsed) .nav-collapse-toggle svg { transform: none; }
+html[dir="ltr"] nav.tabs.collapsed .nav-collapse-toggle svg { transform: scaleX(-1); }
+
+/* العنصر النشط: تباين أوضح للنص */
+nav.tabs button[data-view].active { color: #fff !important; font-weight: 700; }
+
+/* الشاشات القصيرة (768px مثلاً): كانت آخر عناصر القائمة تختفي تحت الشريط السفلي —
+   نضغط الارتفاعات قليلاً حتى تظهر كلها بلا تمرير في معظم الحالات */
+@media (max-height: 860px) and (min-width: 901px) {
+  nav.tabs { padding-top: 10px; padding-bottom: 10px; }
+  nav.tabs > button[data-view] { min-height: 34px; padding-top: 4px !important; padding-bottom: 4px !important; }
+  nav.tabs > button[data-view] svg { width: 26px !important; height: 26px !important; padding: 5px !important; }
+  nav.tabs .nav-section-label { margin-top: 5px; margin-bottom: 0; }
+  nav.tabs .nav-collapse-toggle { margin-bottom: 3px; min-height: 30px; }
+  nav.tabs .nav-dock { margin-top: 4px; padding-top: 4px; }
+  nav.tabs .nav-dock-btn { min-height: 28px; }
+  nav.tabs .nav-dock-status { min-height: 26px; margin-top: 2px; }
+}
+@media (max-height: 860px) and (min-width: 901px) {
+  /* المظهر متاح أيضاً من قائمة المستخدم — نوفّر مساحته على الشاشات القصيرة */
+  nav.tabs #btn-dock-theme { display: none; }
+}
+
+/* ── العملاء: بطاقات الإحصاء كانت صفاً واحداً بتمرير أفقي خفي فتظهر آخر بطاقة مقطوعة ── */
+#view-clients .client-stats-combined-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  overflow: visible;
+  padding-bottom: 0;
+}
+#view-clients .client-stats-combined-row .stat { min-width: 0; white-space: normal; }
+
+/* ── حالة فارغة للجداول: جدول بلا صفوف كان يظهر كمساحة بيضاء صامتة ── */
+.table-scroll:has(> table > tbody:empty)::after,
+.table-wrap:has(> table > tbody:empty)::after {
+  content: "لا توجد بيانات لعرضها حالياً";
+  display: block;
+  text-align: center;
+  padding: 28px 12px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+html[lang="en"] .table-scroll:has(> table > tbody:empty)::after,
+html[lang="en"] .table-wrap:has(> table > tbody:empty)::after { content: "No data to show yet"; }
+
+/* ── الزر العائم: «+» وحده كان غامضاً (يوحي بإضافة عميل) ويغطي آخر صفوف الجداول ──
+   صار زراً مُسمّى أصغر، ونترك مساحة أسفل المحتوى حتى لا يغطي شيئاً. */
+.fab-quickadd {
+  width: auto !important;
+  height: 44px !important;
+  padding: 0 16px 0 14px;
+  gap: 6px;
+  border-radius: 999px !important;
+  font-size: 13px !important;
+  bottom: 18px !important;
+}
+.fab-quickadd .fab-plus { font-size: 20px; line-height: 1; margin-top: -2px; }
+.fab-quickadd:hover { transform: translateY(-2px); }
+.main-content { padding-bottom: 72px; }
+@media (max-width: 900px) {
+  .fab-quickadd .fab-label { display: none; }
+  .fab-quickadd { width: 48px !important; padding: 0; justify-content: center; bottom: 78px !important; }
+}
+
+/* عنوان ظاهر لحقول التاريخ (يضيفه ui-enhance.js) */
+.ux-date-label { font-size: 12px; font-weight: 600; color: var(--text-muted); white-space: nowrap; align-self: center; }
+
+/* ── شبكات بطاقات الإحصاء: 5 بطاقات كانت تُرسم 4 + 1 يتيمة ── */
+@media (min-width: 1200px) {
+  .grid-cards:has(> :nth-child(5):last-child) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+@media (min-width: 901px) {
+  .grid-cards:has(> :nth-child(6):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* ── ألوان الأرقام ──
+   - خط ملوّن رفيع على جانب واحد من بعض البطاقات فقط كان يبدو كإطار مكسور (لونه حسب نوع الحساب
+     لا حسب المعنى). نُبقي الإطار موحّداً ونترك اللون للرقم نفسه.
+   - الصفر يظهر بلون محايد دائماً (كان أحمر هنا وبنفسجياً هناك وأسود في مكان ثالث). */
+.card:has(.v.gold), .card:has(.v.red), .card:has(.v.teal) { border-inline-start-color: var(--border); }
+.is-zero { color: var(--text-muted) !important; }
+
+/* ── خط الأرقام على النص العربي ──
+   IBM Plex Mono لا يحوي حروفاً عربية، فكان النص العربي داخل عناصر .mono يُرسم بخط بديل
+   أحادي العرض من النظام وحروفه منفصلة (مثل «لا يوجد قفل حالياً»). نضيف Cairo كبديل قبل
+   monospace فتُرسم الحروف العربية بخط الواجهة الطبيعي، والأرقام تبقى بخط الأرقام.
+   والتباعد بين الحروف يكسر اتصال الحروف العربية في Chromium، فنلغيه. */
+:root { --font-mono: 'IBM Plex Mono', 'JetBrains Mono', 'Cairo', 'IBM Plex Sans Arabic', monospace; }
+.mono { letter-spacing: normal; }
+.mono.mono-ar { font-family: var(--font-display); font-variant-numeric: tabular-nums; font-weight: 600; }
+@media (min-width: 901px) {
+  .grid-cards:has(> :nth-child(9):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.ux-date-wrap { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+
+/* ── تبويبات الإعدادات (يبنيها ui-enhance.js) ── */
+#view-settings > .panel.ux-tab-hidden { display: none !important; }
+.ux-settings-tabs {
+  display: flex; flex-wrap: wrap; gap: 6px;
+  margin: 0 0 16px; padding: 6px;
+  background: var(--surface-solid); border: 1px solid var(--border); border-radius: 12px;
+  position: sticky; top: 104px; z-index: 5;
+}
+.ux-settings-tabs button {
+  border: none; background: transparent; color: var(--text-secondary);
+  font: inherit; font-size: 13px; font-weight: 600;
+  padding: 7px 14px; border-radius: 8px; cursor: pointer;
+}
+.ux-settings-tabs button:hover { background: var(--surface-alt); color: var(--text); }
+.ux-settings-tabs button.active { background: var(--brand-primary, #2f6bff); color: #fff; }
+@media (max-width: 1050px) { .ux-settings-tabs { top: 8px; } }
+
+/* ── شريط الانتقال السريع للصفحات الطويلة (ui-enhance.js) ── */
+.ux-jump {
+  display: flex; gap: 6px; overflow-x: auto; scrollbar-width: thin;
+  margin: 0 0 14px; padding: 6px;
+  background: var(--surface-solid); border: 1px solid var(--border); border-radius: 12px;
+  position: sticky; top: 104px; z-index: 5;
+}
+.ux-jump button {
+  flex: none; border: 1px solid transparent; background: var(--surface-alt); color: var(--text-secondary);
+  font: inherit; font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 999px; cursor: pointer; white-space: nowrap;
+}
+.ux-jump button:hover { border-color: var(--brand-primary, #2f6bff); color: var(--text); }
+@media (max-width: 1050px) { .ux-jump { top: 8px; } }
+
+/* ===== English (LTR) layout ===== */
+/* زر الحركة المالية العائم: في الاتجاه اللاتيني يتحرك لليمين حتى لا يغطي الشريط الجانبي */
+html[dir="ltr"] .fab-quickadd { left: auto !important; right: 24px !important; }
+@media (max-width: 760px){ html[dir="ltr"] .fab-quickadd { right: 16px !important; } }
+html[lang="en"] nav.tabs:not(.collapsed) .nav-collapse-toggle::after { content: "Collapse menu"; }
+html[dir="ltr"] .table-scroll:has(> table > tbody:empty)::after { direction: ltr; }
+/* أرقام عربية-هندية مع نص لاتيني: نفس الخط */
+html[lang="en"] body { font-feature-settings: "tnum" 1; }

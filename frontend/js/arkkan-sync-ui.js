@@ -2067,7 +2067,7 @@ function arkkanRenderChangesModal(items, title, ts) {
         '<table style="width:100%;border-collapse:collapse;font-size:13px;">' +
           '<thead><tr style="position:sticky;top:0;background:var(--surface-alt);z-index:1;">' +
             ['الاسم', 'رقم الهوية', 'الدورة', 'النتيجة قبل', 'الحالة الجديدة', 'تاريخ آخر اختبار', 'الصندوق'].map(function (h) {
-              return '<th style="padding:9px 10px;text-align:right;font-weight:700;color:var(--text-secondary);border-bottom:1px solid var(--border);white-space:nowrap;">' + h + '</th>';
+              return '<th style="padding:9px 10px;text-align:start;font-weight:700;color:var(--text-secondary);border-bottom:1px solid var(--border);white-space:nowrap;">' + h + '</th>';
             }).join('') +
           '</tr></thead><tbody>' + rowsHtml + '</tbody>' +
         '</table>' +

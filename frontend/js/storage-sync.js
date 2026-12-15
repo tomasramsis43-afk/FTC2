@@ -656,6 +656,8 @@ async function serverFetch(path, options = {}) {
   const { timeout = 60000, ...fetchOptions } = options || {};
   const controller = new AbortController();
   const timer = setTimeout(()=> controller.abort(), timeout);
+  // هل كانت هناك جلسة فعلاً وقت الطلب؟ (لنفرّق بين «انتهت الجلسة» و«لم يسجَّل الدخول بعد»)
+  const hadSession = !!SERVER_AUTH_TOKEN;
   try{
     const res = await fetch(API_BASE + path, {
       ...fetchOptions,
@@ -667,11 +669,15 @@ async function serverFetch(path, options = {}) {
       },
     });
     if (res.status === 401) {
-      // انتهت الجلسة أو لم يسجَّل الدخول بعد — أعد عرض شاشة الدخول على الخادم
-      SERVER_AUTH_TOKEN = null;
-      try { sessionStorage.removeItem('serverAuthToken'); } catch (e) { console.error('[StorageSync] Failed to clear serverAuthToken:', e); }
-      try{ if(typeof disconnectRealtimeEvents==='function') disconnectRealtimeEvents(); }catch(e){}
-      showServerLoginScreen('انتهت صلاحية الجلسة، يرجى تسجيل الدخول مجدداً');
+      // طلب بلا جلسة (وحدات تقرأ بياناتها عند التحميل قبل التحقق من الجلسة المحفوظة):
+      // لا نلمس شيئاً — مسح الجلسة هنا كان يحذف الجلسة المحفوظة أثناء التحقق منها، وشاشة
+      // الدخول يتولاها مسار الإقلاع نفسه.
+      if(hadSession){
+        SERVER_AUTH_TOKEN = null;
+        try { AUTH_STORE.removeItem('serverAuthToken'); } catch (e) { console.error('[StorageSync] Failed to clear serverAuthToken:', e); }
+        try{ if(typeof disconnectRealtimeEvents==='function') disconnectRealtimeEvents(); }catch(e){}
+        showServerLoginScreen('انتهت صلاحية الجلسة، يرجى تسجيل الدخول مجدداً');
+      }
       throw new Error('غير مصرَّح — يرجى تسجيل الدخول');
     }
     return res;

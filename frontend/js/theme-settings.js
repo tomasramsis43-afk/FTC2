@@ -139,6 +139,12 @@ async function waitForClientsFirstRealSync(maxMs = 8000){
 let bagStock = [];
 let vaultTx = [];
 let vaultTxVersion = 0; // يزداد مع كل تعديل لمصفوفة الحركات — للمemoization وتجنب إعادة الحساب الثقيل
+/* تنبيه «سيولة منخفضة» لا معنى له قبل تسجيل أي حركة مالية (تركيب جديد أو بيانات فارغة): كان يظهر
+   باللون الأحمر لرصيد صفر لم يُدخَل بعد. يُستخدم هذا الشرط في كل أماكن التنبيه. */
+function isLowLiquidity(liquid, threshold){
+  const hasMovements = Array.isArray(vaultTx) && vaultTx.some(t => t && !t.deleted && !t.deletedAt);
+  return hasMovements && Number(threshold) > 0 && liquid < Number(threshold);
+}
 let deletedVaultTx = []; // سجل الحركات المالية الملغاة (حذف منطقي Soft Delete) — لا تُستخدم في أي حسابات، فقط للتدقيق والاسترجاع
 let vaultDenomTx = []; // سجل حركات تصنيف الفئات النقدية بالخزنة (دخول/خروج/تسوية جرد) — رصيد كل فئة = مجموع الدخول - مجموع الخروج، لا يدخل ضمن أي رصيد محاسبي آخر
 let bankStatementRows = []; // كشف الحساب البنكي المستورد لأغراض المطابقة البنكية — لا يدخل ضمن أي رصيد أو تقرير، فقط للمطابقة اليدوية/التلقائية مع حركات "البنك"
@@ -218,6 +224,12 @@ function applyYearFilterToAllViews(){
     if(fe) fe.value = from;
     if(te) te.value = to;
   });
+  // سنة شاشة المحاسبة تتبع فلتر السنة العلوي (حتى لا يكون هناك اختياران متعارضان للسنة)
+  const accYear = $('#acc-year');
+  if(accYear && selectedYearFilter!=='all'){
+    if(!Array.from(accYear.options).some(o=>o.value===String(selectedYearFilter))) accYear.add(new Option(String(selectedYearFilter), String(selectedYearFilter)));
+    accYear.value = String(selectedYearFilter);
+  }
   // كل شاشة تُعاد رسمها بمعزل عن الأخرى: لو شاشة واحدة رمت استثناء غير متوقع، الباقي يكمل عادي
   // بدل ما يتوقف كل شيء بعدها (وهو ما كان يجعل اختيار سنة يبدو بلا أي تأثير على الإطلاق).
   const safeRender = (fn, label)=>{ try{ if(typeof fn==='function') fn(); }catch(e){ console.error(`applyYearFilterToAllViews: فشلت "${label}"`, e); } };
