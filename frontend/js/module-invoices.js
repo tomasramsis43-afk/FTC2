@@ -3,20 +3,16 @@
    لذلك تُستخرج الضريبة من داخل المبلغ (÷1.15) وليس تُضاف فوقه، اتساقاً مع باقي حسابات النظام */
 function courseInvoiceVat(value){ return vatFromGross(value); }
 /* حالة مطابقة فاتورة الدورة — مصدر واحد للجدول والفلتر والبطاقات والتصدير وشارة الشريط.
-   أركان يحسب الفاتورة: (قيمة الدورة ÷ 1.15) ← يحذف الكسور فيصبح ريالات صحيحة ← + الضريبة،
-   فتنقص قيمة الإيصال عن قيمة النظام بكسور (أقل من 1.15 ﷼) دون أي خطأ فعلي.
-   'rounding' = قيمة الإيصال تساوي بالضبط ما يُنتجه أركان من قيمة النظام بهذه الطريقة
-   (أو بالتقريب لأقرب ريال) — تُعدّ مطابقة. أي فرق آخر، ولو صغيراً، يبقى 'diff'. */
+   أركان يحذف كسور الريال قبل الضريبة فلا تتطابق الفاتورة مع قيمة النظام بالهللة أبداً،
+   لذلك: أي فرق حتى ±COURSE_INVOICE_TOLERANCE ريال (بالزيادة أو النقص) يُعدّ مطابقاً
+   ('tolerance')، وما فوقه فرق حقيقي ('diff'). */
+const COURSE_INVOICE_TOLERANCE = 5;
 function courseInvoiceMatch(c){
   const actual = num(c && c.receiptActualValue);
   if(!(actual > 0)) return { state:'empty', diff:null };
-  const sys = centerIncome(c);
-  const diff = roundMoney(actual - sys);
+  const diff = roundMoney(actual - centerIncome(c));
   if(Math.abs(diff) < 0.01) return { state:'match', diff:0 };
-  const base = sys / (1 + VAT_RATE);
-  const candidates = [Math.floor(base + 1e-9), Math.round(base)];
-  const isRounding = candidates.some(b => Math.abs(roundMoney(b * (1 + VAT_RATE)) - actual) < 0.01);
-  return { state: isRounding ? 'rounding' : 'diff', diff };
+  return { state: Math.abs(diff) <= COURSE_INVOICE_TOLERANCE ? 'tolerance' : 'diff', diff };
 }
 function courseInvoiceIsMismatch(c){ return courseInvoiceMatch(c).state === 'diff'; }
 function courseInvoiceClients(){
@@ -48,10 +44,10 @@ function filteredCourseInvoices(){
   if(diffFilterVals.length){
     rows = rows.filter(c=>{
       const st = courseInvoiceMatch(c).state;
-      // «مطابقة» تشمل المطابقة التامة وفرق تقريب أركان؛ «فرق تقريب» وحده متاح كخيار مستقل
+      // «مطابقة» تشمل المطابقة التامة والفرق البسيط (±5 ﷼)؛ «فرق بسيط» وحده متاح كخيار مستقل
       return (diffFilterVals.includes('empty') && st==='empty')
-        || (diffFilterVals.includes('match') && (st==='match' || st==='rounding'))
-        || (diffFilterVals.includes('rounding') && st==='rounding')
+        || (diffFilterVals.includes('match') && (st==='match' || st==='tolerance'))
+        || (diffFilterVals.includes('tolerance') && st==='tolerance')
         || (diffFilterVals.includes('diff') && st==='diff');
     });
   }
@@ -106,12 +102,12 @@ function renderCourseInvoices(){
   const totalActual = withValue.reduce((s,c)=> s+num(c.receiptActualValue), 0);
   const totalVat = withValue.reduce((s,c)=> s+courseInvoiceVat(c.receiptActualValue), 0);
   const totalSystem = withValue.reduce((s,c)=> s+centerIncome(c), 0);
-  // الفرق الحقيقي فقط؛ فروق تقريب أركان تُعرض منفصلة حتى لا تُضخّم «إجمالي الفرق»
+  // الفرق الحقيقي فقط؛ الفروق البسيطة (±5 ﷼) تُعرض منفصلة حتى لا تُضخّم «إجمالي الفرق»
   let totalDiff = 0, mismatched = 0, roundingCount = 0, roundingTotal = 0;
   withValue.forEach(c=>{
     const m = courseInvoiceMatch(c);
     if(m.state==='diff'){ mismatched++; totalDiff += m.diff; }
-    else if(m.state==='rounding'){ roundingCount++; roundingTotal += m.diff; }
+    else if(m.state==='tolerance'){ roundingCount++; roundingTotal += m.diff; }
   });
   totalDiff = roundMoney(totalDiff); roundingTotal = roundMoney(roundingTotal);
 
@@ -122,7 +118,7 @@ function renderCourseInvoices(){
     <div class="card"><div class="k">إجمالي ضريبة القيمة المضافة</div><div class="v teal">${fmt(totalVat)}</div></div>
     <div class="card"><div class="k">إجمالي الفرق الحقيقي (فعلي − نظام)</div><div class="v ${Math.abs(totalDiff)>=0.01?'red':''}">${fmt(totalDiff)}</div></div>
     <div class="card"><div class="k">عدد الفواتير غير المطابقة</div><div class="v ${mismatched?'red':''}">${mismatched}</div></div>
-    <div class="card" title="أركان يحذف كسور الريال من القيمة قبل الضريبة، فتنقص الفاتورة كسوراً عن قيمة النظام — تُعدّ مطابقة"><div class="k">مطابقة بفرق تقريب أركان</div><div class="v teal">${roundingCount}${roundingCount ? ` <span style="font-size:12px;color:var(--text-muted);">(${fmt(roundingTotal)})</span>` : ''}</div></div>
+    <div class="card" title="فرق حتى ${COURSE_INVOICE_TOLERANCE} ﷼ بالزيادة أو النقص (تقريب أركان للكسور) — يُعدّ مطابقاً"><div class="k">مطابقة بفرق بسيط (±${COURSE_INVOICE_TOLERANCE} ﷼)</div><div class="v teal">${roundingCount}${roundingCount ? ` <span style="font-size:12px;color:var(--text-muted);">(${fmt(roundingTotal)})</span>` : ''}</div></div>
   `;
 
   const ciPageRows = applyGenericPagination('ci', rows, ciPageState, [
@@ -136,8 +132,8 @@ function renderCourseInvoices(){
     const actualNoVat = hasValue ? (actual - vat) : null;
     const m = courseInvoiceMatch(c);
     const diffLabel = m.state==='empty' ? '—'
-      : m.state==='rounding'
-        ? `<span title="فرق تقريب أركان: يحذف كسور الريال قبل الضريبة (${fmt(roundMoney(sys/(1+VAT_RATE)))} ← ${fmt(Math.floor(sys/(1+VAT_RATE)+1e-9))}) — الفاتورة مطابقة">${fmt(m.diff)} <span class="cw-badge muted" style="font-size:10.5px;">تقريب</span></span>`
+      : m.state==='tolerance'
+        ? `<span title="فرق بسيط في حدود ${COURSE_INVOICE_TOLERANCE} ﷼ (تقريب أركان للكسور) — الفاتورة مطابقة">${fmt(m.diff)} <span class="cw-badge muted" style="font-size:10.5px;">مطابق</span></span>`
         : fmt(m.diff);
     const diffColor = m.state==='empty' ? '' : (m.state==='diff' ? 'red' : 'teal');
     return `
@@ -215,7 +211,7 @@ function courseInvoiceExportRow(c){
     'قيمة الدورة بالنظام': sys,
     'القيمة بدون الضريبة': hasValue ? Math.round(actualNoVat*100)/100 : '',
     'الفرق': hasValue ? Math.round((actual-sys)*100)/100 : '',
-    'المطابقة': ({ empty:'', match:'مطابقة', rounding:'مطابقة (فرق تقريب أركان)', diff:'غير مطابقة' })[courseInvoiceMatch(c).state]
+    'المطابقة': ({ empty:'', match:'مطابقة', tolerance:'مطابقة (فرق بسيط ±'+COURSE_INVOICE_TOLERANCE+')', diff:'غير مطابقة' })[courseInvoiceMatch(c).state]
   };
 }
 $('#btn-export-course-invoices')?.addEventListener('click', ()=>{
