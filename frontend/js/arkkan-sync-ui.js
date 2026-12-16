@@ -2886,17 +2886,47 @@ function arkkanAttachCourseOpen(id) {
     hintEl.textContent = known ? `رقم الدورة في ملف العميل: ${known}` : '';
     hintEl.style.color = '';
   }
+  const printEl = document.querySelector('#cw-attach-print');
+  if (printEl) printEl.checked = receiptsAttachAutoPrintSafe();
   const runBtn = document.querySelector('#cw-attach-run');
   if (runBtn) { runBtn.disabled = false; runBtn.textContent = 'إلحاق الآن'; }
   ov.classList.add('show');
   setTimeout(() => { try { if (courseEl) courseEl.focus(); } catch (e) {} }, 60);
+}
+function receiptsAttachAutoPrintSafe() {
+  return typeof receiptsAttachAutoPrintEnabled === 'function' ? receiptsAttachAutoPrintEnabled() : true;
 }
 function arkkanAttachCourseClose() {
   document.querySelector('#cw-attach-overlay')?.classList.remove('show');
 }
 const _lastAttach = new Map();
 
-async function arkkanAttachCourseExecute(id, course, pay) {
+/* بعد نجاح الإلحاق: نجلب بيانات العميل من أركان (رقم فاتورة الدورة الجديد/رقم الدورة)
+   ثم نطبع إيصال الدورة تلقائياً إن كان خيار «طباعة الإيصال» مفعّلاً. */
+async function arkkanAttachAfterSuccess(id, identity, refNum, opts) {
+  const o = opts || {};
+  const before = clients.find(x => x.id === id);
+  const prevInvoice = String((before && before.invoice) || '').trim();
+  let live = null;
+  try {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const res = await arkkanFetchAndAutoUpdate(identity, refNum);
+      live = (res && res.client) || clients.find(x => x.id === id) || null;
+      const inv = String((live && live.invoice) || '').trim();
+      if (inv && inv !== prevInvoice) break;
+      if (attempt === 0) await new Promise(r => setTimeout(r, 4000));
+    }
+  } catch (e) {
+    console.warn('attach: تعذّر تحديث بيانات العميل من أركان بعد الإلحاق', e);
+  }
+  if (typeof renderTable === 'function') { try { renderTable(); } catch (e) {} }
+  if (!o.print) return live;
+  if (typeof receiptsPrintAfterAttach !== 'function') return live;
+  await receiptsPrintAfterAttach(id);
+  return live;
+}
+
+async function arkkanAttachCourseExecute(id, course, pay, opts) {
   const c = clients.find(x => x.id === id);
   if (!c) { showToast('العميل غير موجود — حدّث الصفحة', 'error'); return; }
   const identity = String(c.clientId || '').trim();
@@ -2932,8 +2962,13 @@ async function arkkanAttachCourseExecute(id, course, pay) {
     const who = String(body.studentName || c.name || '').trim();
     let displayMsg = msg;
     if (/يلزم صرف حقيبة/i.test(msg)) displayMsg = msg + ' — أصدر حقيبة تثقيف للعميل أولاً (رفع لأركان)';
-    showToast((`✅ تم إلحاق ${who} بالدورة ${course}` + (displayMsg ? ' — ' + displayMsg : '')).slice(0, 220), 'success');
-    _lastAttach.set(id, { course, pay });
+    const pickedCourse = String(body.courseNumber || course || '').trim();
+    const courseLabel = pickedCourse || 'أول دورة في القائمة';
+    showToast((`✅ تم إلحاق ${who} بالدورة ${courseLabel}` + (body.autoPicked ? ' (أول دورة ظاهرة)' : '') + (displayMsg ? ' — ' + displayMsg : '')).slice(0, 220), 'success');
+    _lastAttach.set(id, { course: pickedCourse || course, pay });
+    const wantPrint = !!(opts && opts.print);
+    if (runBtn) runBtn.textContent = wantPrint ? '⏳ جاري تجهيز الإيصال للطباعة...' : '⏳ جاري تحديث البيانات...';
+    await arkkanAttachAfterSuccess(id, identity, refNum, { print: wantPrint });
     if (typeof openClientWorkspace === 'function') openClientWorkspace(id);
     return true;
   } catch (err) {
@@ -2959,8 +2994,8 @@ async function arkkanAttachCourseRun() {
   const refEl = document.querySelector('#cw-attach-ref');
   const refNum = String((refEl && refEl.value) || c.referNum || '').trim();
 
-  if (!course) { showToast('اكتب رقم الدورة أولاً', 'error'); return; }
-  if (!/^[A-Za-z0-9_-]+$/.test(course)) { showToast('رقم الدورة يجب أن يكون حروفاً/أرقاماً فقط', 'error'); return; }
+  // رقم الدورة اختياري: الفارغ = أول دورة ظاهرة في قائمة أركان
+  if (course && !/^[A-Za-z0-9_-]+$/.test(course)) { showToast('رقم الدورة يجب أن يكون حروفاً/أرقاماً فقط', 'error'); return; }
   const known = String(c.courseNumber || '').trim().toUpperCase();
   if (known && known === course && !confirm(`العميل مسجّل بالفعل في الدورة ${course} حسب بيانات البرنامج.\nهل تريد المتابعة وإرسال الإلحاق إلى أركان مرة أخرى؟`)) return;
 
@@ -2972,7 +3007,10 @@ async function arkkanAttachCourseRun() {
     c.referNum = refNum;
   }
 
-  const ok = await arkkanAttachCourseExecute(id, course, pay);
+  const printEl = document.querySelector('#cw-attach-print');
+  const print = printEl ? !!printEl.checked : receiptsAttachAutoPrintSafe();
+  if (printEl && typeof receiptsSetAttachAutoPrint === 'function') receiptsSetAttachAutoPrint(print);
+  const ok = await arkkanAttachCourseExecute(id, course, pay, { print });
   if (ok) {
     arkkanAttachCourseClose();
   }
@@ -2985,11 +3023,11 @@ async function arkkanReattachCourseCardButton(id) {
   if (!last) { arkkanAttachCourseOpen(id); return; }
   const course = last.course;
   const pay = last.pay;
-  if (!confirm(`إعادة الإلحاق بالدورة ${course} (دفع: ${pay})؟`)) return;
+  if (!confirm(`إعادة الإلحاق بالدورة ${course || 'أول دورة في القائمة'} (دفع: ${pay})؟`)) return;
   const creds = arkkanBasesCreds();
   if (!creds.user || !creds.pass) { showToast('ضع بيانات حساب منصة إدارة النظام في تبويب «مزامنة أركان» أولاً', 'error'); return; }
   if (!String(c.clientId || '').trim()) { showToast('لا يوجد رقم هوية لهذا العميل', 'error'); return; }
-  await arkkanAttachCourseExecute(id, course, pay);
+  await arkkanAttachCourseExecute(id, course, pay, { print: receiptsAttachAutoPrintSafe() });
 }
 document.addEventListener('click', e => {
   if (e.target.closest('#cw-attach-cancel')) { arkkanAttachCourseClose(); return; }
@@ -3025,11 +3063,13 @@ function arkkanBulkAttachOpen() {
       return `<tr>
         <td style="padding:6px 8px;">${name}</td>
         <td style="padding:6px 8px;" class="mono">${cid}</td>
-        <td style="padding:6px 8px;"><input type="text" class="bulk-attach-course" data-client-id="${escapeHtml(id)}" placeholder="FHD1040" autocomplete="off" spellcheck="false" style="text-transform:uppercase; min-width:110px; width:100%;"></td>
+        <td style="padding:6px 8px;"><input type="text" class="bulk-attach-course" data-client-id="${escapeHtml(id)}" placeholder="فارغ = أول دورة" autocomplete="off" spellcheck="false" style="text-transform:uppercase; min-width:110px; width:100%;"></td>
         <td style="padding:6px 8px;"><select class="bulk-attach-pay" data-client-id="${escapeHtml(id)}" style="min-width:150px;">${opts}</select></td>
       </tr>`;
     }).join('');
   }
+  const printEl = document.querySelector('#bulk-attach-print');
+  if (printEl) printEl.checked = receiptsAttachAutoPrintSafe();
   const runBtn = document.querySelector('#bulk-attach-run');
   if (runBtn) { runBtn.disabled = false; runBtn.textContent = 'إلحاق الآن'; }
   ov.classList.add('show');
@@ -3038,8 +3078,9 @@ function arkkanBulkAttachOpen() {
 function arkkanBulkAttachClose() {
   document.querySelector('#bulk-attach-overlay')?.classList.remove('show');
 }
-async function arkkanBulkAttachRun(items) {
+async function arkkanBulkAttachRun(items, opts) {
   if (!Array.isArray(items) || !items.length) return;
+  const wantPrint = opts && typeof opts.print === 'boolean' ? opts.print : receiptsAttachAutoPrintSafe();
   _bulkAttachFailed = [];
   const creds = arkkanBasesCreds();
   if (!creds.user || !creds.pass) { showToast('ضع بيانات حساب منصة إدارة النظام في تبويب «مزامنة أركان» أولاً', 'error'); return; }
@@ -3090,6 +3131,8 @@ async function arkkanBulkAttachRun(items) {
         else { failCount++; failMsgs.push(`${c.name}: ${m || 'فشل'}`); }
       } else {
         okCount++;
+        if (statusEl && wantPrint) statusEl.textContent = `🖨️ تجهيز إيصال ${c.name || ''} — ${done + 1}/${items.length}`;
+        try { await arkkanAttachAfterSuccess(id, identity, refNum, { print: wantPrint }); } catch (e) {}
       }
     } catch (err) {
       failCount++;
@@ -3146,16 +3189,19 @@ document.addEventListener('click', e => {
       if (!id) return;
       const course = String(tr.querySelector('.bulk-attach-course')?.value || '').trim().toUpperCase();
       const pay = String(tr.querySelector('.bulk-attach-pay')?.value || '1');
-      if (!course) { missing = true; return; }
-      if (!/^[A-Za-z0-9_-]+$/.test(course)) { missing = true; return; }
+      // الفارغ مسموح = أول دورة ظاهرة في قائمة أركان
+      if (course && !/^[A-Za-z0-9_-]+$/.test(course)) { missing = true; return; }
       items.push({ id, course, pay });
     });
-    if (missing) { showToast('أكمل رقم الدورة لكل عميل (أو استخدم «تطبيق على الكل»)', 'error'); return; }
+    if (missing) { showToast('رقم الدورة يجب أن يكون حروفاً/أرقاماً فقط (أو اتركه فارغاً لاختيار أول دورة)', 'error'); return; }
     if (!items.length) { showToast('لا يوجد عملاء', 'info'); return; }
     const ov = document.querySelector('#bulk-attach-overlay');
     if (ov) ov.dataset.items = JSON.stringify(items);
+    const printEl = document.querySelector('#bulk-attach-print');
+    const print = printEl ? !!printEl.checked : receiptsAttachAutoPrintSafe();
+    if (printEl && typeof receiptsSetAttachAutoPrint === 'function') receiptsSetAttachAutoPrint(print);
     arkkanBulkAttachClose();
-    arkkanBulkAttachRun(items);
+    arkkanBulkAttachRun(items, { print });
     return;
   }
   if (e.target.closest('#bulk-attach-apply-all')) {

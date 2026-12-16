@@ -3807,11 +3807,11 @@
 <div class="overlay" id="cw-attach-overlay">
   <div class="modal" style="max-width:520px;">
     <h2>إلحاق متدرب بدورة</h2>
-    <div class="hint hint-info" style="margin:0 0 12px;">يُسجّل المتدرب عبر «مهام مركز التثقيف» في منصة إدارة النظام. اكتب رقم الدورة كما هو في أركان (مثال: FHD1040) — سيُختار الصف المطابق تماماً لهذا الرقم فقط.</div>
+    <div class="hint hint-info" style="margin:0 0 12px;">يُسجّل المتدرب عبر «مهام مركز التثقيف» في منصة إدارة النظام. اكتب رقم الدورة كما هو في أركان (مثال: FHD1040) — سيُختار الصف المطابق تماماً لهذا الرقم. لو تركته فارغاً تُختار أول دورة ظاهرة في قائمة أركان.</div>
     <div class="field"><label>المتدرب</label><input type="text" id="cw-attach-name" readonly></div>
     <div class="field"><label>رقم الهوية</label><input type="text" id="cw-attach-id" readonly></div>
     <div class="field"><label>الرقم المرجعي</label><input type="text" id="cw-attach-ref" placeholder="سيُجلب تلقائياً إن كان فارغاً" autocomplete="off"></div>
-    <div class="field"><label>رقم الدورة *</label><input type="text" id="cw-attach-course" placeholder="FHD1040" autocomplete="off" spellcheck="false" style="text-transform:uppercase;"></div>
+    <div class="field"><label>رقم الدورة (اختياري)</label><input type="text" id="cw-attach-course" placeholder="فارغ = أول دورة ظاهرة" autocomplete="off" spellcheck="false" style="text-transform:uppercase;"></div>
     <div class="hint" id="cw-attach-course-hint" style="margin:-4px 0 10px;"></div>
     <div class="field"><label>طبيعة الدفع *</label>
       <select id="cw-attach-payment">
@@ -3823,7 +3823,9 @@
         <option value="11">ايداع بنك شركات</option>
       </select>
     </div>
-    <div class="modal-actions" style="justify-content:space-between;">
+    <div class="modal-actions" style="justify-content:space-between; gap:10px; flex-wrap:wrap;">
+      <label style="display:flex; align-items:center; gap:6px; margin:0; cursor:pointer;"><input type="checkbox" id="cw-attach-print" checked> طباعة الإيصال بعد الإلحاق</label>
+      <span style="flex:1;"></span>
       <button type="button" class="btn btn-ghost" id="cw-attach-cancel">إلغاء</button>
       <button type="button" class="btn btn-primary" id="cw-attach-run">إلحاق الآن</button>
     </div>
@@ -3834,7 +3836,7 @@
     <h2>إلحاق محدد بدورة</h2>
     <div class="hint hint-info" style="margin:0 0 12px;">سيُلحَق كل عميل محدد بالدورة (واحد وراء واحد). يمكن تحديد **دورة مختلفة** و**طريقة دفع مختلفة** لكل عميل.</div>
     <div style="display:flex; gap:8px; align-items:flex-end; margin:0 0 10px;">
-      <div class="field" style="flex:1; margin:0;"><label>رقم الدورة (لتطبيق على الكل)</label><input type="text" id="bulk-attach-course" placeholder="FHD1040" autocomplete="off" spellcheck="false" style="text-transform:uppercase;"></div>
+      <div class="field" style="flex:1; margin:0;"><label>رقم الدورة (لتطبيق على الكل — فارغ = أول دورة ظاهرة)</label><input type="text" id="bulk-attach-course" placeholder="FHD1040" autocomplete="off" spellcheck="false" style="text-transform:uppercase;"></div>
       <button type="button" class="btn btn-ghost btn-sm" id="bulk-attach-apply-all" title="نسخ رقم الدورة أعلاه إلى كل الصفوف الفارغة">تطبيق على الكل</button>
     </div>
     <div style="display:flex; gap:8px; align-items:flex-end; margin:0 0 10px;">
@@ -3856,7 +3858,9 @@
         <tbody id="bulk-attach-rows"></tbody>
       </table>
     </div>
-    <div class="modal-actions" style="justify-content:space-between;">
+    <div class="modal-actions" style="justify-content:space-between; gap:10px; flex-wrap:wrap;">
+      <label style="display:flex; align-items:center; gap:6px; margin:0; cursor:pointer;"><input type="checkbox" id="bulk-attach-print" checked> طباعة الإيصالات بعد الإلحاق</label>
+      <span style="flex:1;"></span>
       <button type="button" class="btn btn-ghost" id="bulk-attach-cancel">إلغاء</button>
       <button type="button" class="btn btn-primary" id="bulk-attach-run">إلحاق الآن</button>
     </div>

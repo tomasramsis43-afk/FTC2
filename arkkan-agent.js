@@ -777,10 +777,11 @@ async function _attachStudentToCourseOnce({ clientId, refNum, courseNumber, paym
 
   const id = String(clientId || '').trim();
   const ref = String(refNum || '').trim();
-  const course = String(courseNumber || '').trim().toUpperCase();
+  let course = String(courseNumber || '').trim().toUpperCase();
   const pay = String(paymentType || '1').trim();
   if (!id) throw new Error('لا يوجد رقم هوية لهذا المتدرب');
-  if (!course) throw new Error('اكتب رقم الدورة (مثال: FHD1040)');
+  // رقم الدورة اختياري: إن تُرك فارغاً نختار أول دورة ظاهرة في «قائمة البيانات».
+  const autoPick = !course;
 
   const result = {
     ok: false, dryRun: !!dryRun, clientId: id, courseNumber: course,
@@ -849,7 +850,8 @@ async function _attachStudentToCourseOnce({ clientId, refNum, courseNumber, paym
   }
   result.studentName = stu.name || '';
 
-  // 4) فتح «قائمة البيانات» واختيار الدورة برقمها فقط (مطابقة تامة لعمود رقم الدورة)
+  // 4) فتح «قائمة البيانات» واختيار الدورة برقمها (مطابقة تامة لعمود رقم الدورة)،
+  //    أو أول دورة ظاهرة في القائمة إن لم يُحدَّد رقم.
   await reg.click('#search1');
   const grid = await _attachWaitFrame(pg, /GridSearch\.aspx/i, 25000);
   if (!grid) throw new Error('قائمة بيانات الدورات لم تُفتح');
@@ -862,15 +864,27 @@ async function _attachStudentToCourseOnce({ clientId, refNum, courseNumber, paym
       const cells = [...tr.querySelectorAll('td')];
       if (cells.length < 2) continue;
       const num = String(cells[1].innerText || '').replace(/\s+/g, '').trim().toUpperCase();
-      if (num !== want) continue;
+      if (want && num !== want) continue;
+      if (!want && !num) continue;
       const radio = tr.querySelector('input[type=radio]');
-      if (!radio) continue;
+      if (!radio || radio.disabled) continue;
+      if (!want && !(tr.offsetWidth || tr.offsetHeight)) continue;
       radio.click();
-      return true;
+      return num || true;
     }
     return false;
   }, course).catch(() => false), 25000, 700);
-  if (!picked) throw new Error('لم أجد دورة برقم ' + course + ' في قائمة البيانات — تأكد من رقم الدورة');
+  if (!picked) {
+    throw new Error(autoPick
+      ? 'لا توجد دورات ظاهرة في قائمة البيانات لاختيار أولها'
+      : 'لم أجد دورة برقم ' + course + ' في قائمة البيانات — تأكد من رقم الدورة');
+  }
+  if (autoPick) {
+    course = typeof picked === 'string' ? picked : '';
+    result.courseNumber = course;
+    result.autoPicked = true;
+    log.info(`attach-course: client=${maskId(id)} — لم يُحدَّد رقم دورة، اختيرت أول دورة ظاهرة: ${course || '?'}`);
+  }
 
   // 5) زر «إختيار» في نافذة قائمة البيانات (داخل الصفحة الرئيسية)
   const main = pg.frames().find(f => /MainPagewebsite/i.test(f.url())) || pg.mainFrame();
@@ -2240,7 +2254,7 @@ const server = http.createServer(async (req, res) => {
       try {
         const basesCreds = (body && body.basesCreds) || {};
         const courseNumber = String(body.courseNumber || '').trim();
-        if (!courseNumber) return sendJson(res, 400, { error: 'اكتب رقم الدورة (مثال: FHD1040)' });
+        // رقم الدورة اختياري — الفارغ يعني «أول دورة ظاهرة في القائمة»
 
         await ensureInit();
         const data = await _jobQueue.enqueue({
