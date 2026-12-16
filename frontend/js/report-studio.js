@@ -24,12 +24,11 @@ const REPORT_ICONS = {
 
 const REPORT_CATALOG = [
   { icon:'calendar_month',    title:'التقرير الشهري الشامل',      desc:'ملخص شهر كامل: عملاء، تحصيل، مصروفات — جاهز للطباعة والمشاركة', run:'btn-monthly-report' },
-  { icon:'trending_up',       title:'الأرباح والخسائر',           desc:'ربحية المركز لكل فترة مع الإيرادات والمصروفات', run:'btn-export-pnl' },
+  { icon:'trending_up',       title:'الأرباح والخسائر',           desc:'قائمة الدخل للفترة المحددة في شاشة المحاسبة', run:'btn-export-income', print:'btn-print-income' },
   { icon:'receipt_long',      title:'ضريبة القيمة المضافة',       desc:'إقرار ضريبة 15% للفترة المختارة', run:'btn-export-vat', print:'btn-print-vat' },
-  { icon:'balance',           title:'ميزان المراجعة',             desc:'توازن المدين والدائن لكل حساب', run:'btn-export-trial', print:'btn-print-trial' },
+  { icon:'balance',           title:'ميزان المراجعة',             desc:'توازن المدين والدائن لكل حساب (من القيود المزدوجة)', run:'btn-export-trial', print:'btn-print-trial' },
   { icon:'account_balance',   title:'الميزانية العمومية',         desc:'المركز المالي: أصول والتزامات وحقوق ملكية', run:'btn-export-balance', print:'btn-print-balance' },
   { icon:'water_drop',        title:'التدفقات النقدية',           desc:'حركة السيولة الداخلة والخارجة', run:'btn-export-cashflow', print:'btn-print-cashflow' },
-  { icon:'payments',          title:'الإيرادات التفصيلية',        desc:'تفصيل الإيرادات حسب المصدر والدورة', run:'btn-export-income', print:'btn-print-income' },
   { icon:'compare_arrows',    title:'المقارنة السنوية',           desc:'هذا العام مقابل العام الماضي', run:'btn-export-yoy' },
   { icon:'hourglass_top',     title:'أعمار الديون — العملاء',    desc:'المتأخرات مقسمة بفترات التقادم', run:'btn-export-ar' },
   { icon:'hourglass_bottom',  title:'أعمار الديون — الموردون',   desc:'المستحق على المركز للموردين', run:'btn-export-ap' },

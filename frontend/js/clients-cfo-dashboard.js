@@ -160,16 +160,16 @@ $('#mr-generate')?.addEventListener('click', ()=>{
   printMonthlyClientsReport(val);
   $('#monthly-report-overlay').classList.remove('show');
 });
-/* اتجاه الإيرادات/المصروفات/الصافي الشهري لآخر n شهر (مستقل عن فلتر الفترة، يعرض كامل السجل) */
+/* اتجاه المقبوضات/المدفوعات/صافي حركة الصناديق الشهري لآخر n شهر (أساس نقدي، مستقل عن فلتر الفترة) */
 function monthlyFinancialTrend(n=12){
   const keys = lastNMonthKeys(n);
-  const income = keys.map(k=> Math.round(vaultTx.filter(t=>t.type==='in' && (t.date||'').slice(0,7)===k).reduce((s,t)=>s+num(t.amount),0)*100)/100);
+  const income = keys.map(k=> Math.round(vaultTx.filter(t=>t.type==='in' && vaultTxCountsTowardBalance(t) && (t.date||'').slice(0,7)===k).reduce((s,t)=>s+num(t.amount),0)*100)/100);
   const expense = keys.map(k=> Math.round(vaultTx.filter(t=>t.type==='out' && (t.date||'').slice(0,7)===k).reduce((s,t)=>s+num(t.amount),0)*100)/100);
   const net = keys.map((k,i)=> Math.round((income[i]-expense[i])*100)/100);
   return { labels: keys.map(monthLabelAr), series:[
-    {name:'الإيرادات', color:'var(--teal)', values:income},
-    {name:'المصروفات', color:'var(--red)', values:expense},
-    {name:'الصافي', color:'var(--gold-dark)', values:net},
+    {name:'المقبوضات', color:'var(--teal)', values:income},
+    {name:'المدفوعات', color:'var(--red)', values:expense},
+    {name:'صافي الحركة', color:'var(--gold-dark)', values:net},
   ]};
 }
 /* اتجاه عدد العملاء المسجّلين شهرياً لآخر n شهر */
@@ -183,7 +183,7 @@ function monthlyRegistrationsPaymentsTable(n=12){
   const keys = lastNMonthKeys(n);
   return keys.map(k=>{
     const regCount = clients.filter(c=>!c.suspended && (c.date||'').slice(0,7)===k).length;
-    const monthIn = vaultTx.filter(t=>t.type==='in' && (t.date||'').slice(0,7)===k);
+    const monthIn = vaultTx.filter(t=>t.type==='in' && vaultTxCountsTowardBalance(t) && (t.date||'').slice(0,7)===k);
     const cash = monthIn.filter(t=>(t.destination||'vault')==='vault').reduce((s,t)=>s+num(t.amount),0);
     const network = monthIn.filter(t=>(t.destination||'vault')==='network').reduce((s,t)=>s+num(t.amount),0);
     const network2 = monthIn.filter(t=>(t.destination||'vault')==='network2').reduce((s,t)=>s+num(t.amount),0);
@@ -215,7 +215,7 @@ function periodComparison(){
   const prevFromISO = prevFrom.toISOString().slice(0,10);
   const prevToISO = prevTo.toISOString().slice(0,10);
   const prevRows = vaultTx.filter(t=> (t.date||'') >= prevFromISO && (t.date||'') <= prevToISO);
-  const prevIncome = prevRows.filter(t=>t.type==='in').reduce((s,t)=>s+num(t.amount),0);
+  const prevIncome = prevRows.filter(t=>t.type==='in' && vaultTxCountsTowardBalance(t)).reduce((s,t)=>s+num(t.amount),0);
   const prevExpense = prevRows.filter(t=>t.type==='out').reduce((s,t)=>s+num(t.amount),0);
   const prevClients = clients.filter(c=>{ const d=c.date||''; return d>=prevFromISO && d<=prevToISO; }).length;
   return { prevIncome, prevExpense, prevClients, prevFromISO, prevToISO };

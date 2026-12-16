@@ -5331,6 +5331,7 @@ body.dark-theme .studio-ico { color: var(--brand-primary-bright); }
 .dash2-panel { margin: 0; }
 .dash2-panel.span-7 { grid-column: span 7; }
 .dash2-panel.span-5 { grid-column: span 5; }
+.dash2-panel.span-12 { grid-column: span 12; }
 .dash2-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
 .dash2-panel-head h3 { margin: 0; font-size: 15px; }
 .dash2-empty { padding: 28px 10px; text-align: center; color: var(--text-muted); font-size: 13px; }

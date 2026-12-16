@@ -17,6 +17,8 @@ function load(overrides){
     remaining: c => Number(c.rem || 0),
     daysSinceDate: d => Number(d),
     escapeHtml: s => String(s),
+    buildARAging: () => ({ rows: [], total: 0 }),
+    todayISO: () => new Date().toISOString().slice(0, 10),
     ...overrides,
   });
 }
@@ -78,20 +80,17 @@ test('d2Compact: اختصار الأرقام في محاور الرسم', () => 
 });
 
 /* ---------------- d2Receivables ---------------- */
-test('d2Receivables: حدود الشرائح 30/60/90 واستبعاد الموقوف والملغي والمسدد', () => {
-  const clients = [
-    { id: 'a', date: 0,   rem: 100 },  // 0-30
-    { id: 'b', date: 30,  rem: 50 },   // 0-30 (الحد)
-    { id: 'c', date: 31,  rem: 200 },  // 31-60
-    { id: 'd', date: 60,  rem: 10 },   // 31-60 (الحد)
-    { id: 'e', date: 61,  rem: 300 },  // 61-90
-    { id: 'f', date: 90,  rem: 5 },    // 61-90 (الحد)
-    { id: 'g', date: 91,  rem: 1000 }, // +90
-    { id: 'h', date: 5,   rem: 0 },    // مسدد
-    { id: 'i', date: 5,   rem: 777, suspended: true },
-    { id: 'j', date: 5,   rem: 888, cancelled: true },
+/* أعمار الذمم في اللوحة مبنية على buildARAging (شاشة المحاسبة) — نختبر هنا توزيع صفوفها على
+   الشرائح الأربع واستبعاد العميل المعلّق الاعتماد. */
+const arRow = (id, bucket, amount) => ({ client: { id }, bucket, amount });
+test('d2Receivables: توزيع صفوف buildARAging على الشرائح 30/60/90', () => {
+  const rows = [
+    arRow('a', '0–30 يوم', 100), arRow('b', '0–30 يوم', 50),
+    arRow('c', '31–60 يوم', 200), arRow('d', '31–60 يوم', 10),
+    arRow('e', '61–90 يوم', 300), arRow('f', '61–90 يوم', 5),
+    arRow('g', 'أكثر من 90 يوم', 1000),
   ];
-  const c = load({ clients });
+  const c = load({ buildARAging: () => ({ rows, total: 1665 }) });
   const r = c.d2Receivables();
   assert.deepStrictEqual(Array.from(r.buckets, b => b.count), [2, 2, 2, 1]);
   assert.deepStrictEqual(Array.from(r.buckets, b => b.amount), [150, 210, 305, 1000]);
@@ -100,8 +99,8 @@ test('d2Receivables: حدود الشرائح 30/60/90 واستبعاد المو�
 });
 
 test('d2Receivables: العميل المعلّق الاعتماد لا يدخل الذمم', () => {
-  const clients = [{ id: 'p', date: 1, rem: 500 }, { id: 'q', date: 1, rem: 50 }];
-  const c = load({ clients, isApprovedClient: x => x.id !== 'p' });
+  const rows = [arRow('p', '0–30 يوم', 500), arRow('q', '0–30 يوم', 50)];
+  const c = load({ buildARAging: () => ({ rows, total: 550 }), isApprovedClient: x => x.id !== 'p' });
   const r = c.d2Receivables();
   assert.strictEqual(r.total, 50);
   assert.strictEqual(r.count, 1);
@@ -182,13 +181,13 @@ function renderWith(canMoney){
   return els;
 }
 
-test('renderDashboardV2: صاحب صلاحية مالية يرى الدخل والتدفق وأعمار الذمم', () => {
+test('renderDashboardV2: صاحب صلاحية مالية يرى الدخل والسيولة وأعمار الذمم (بدون لوحة التدفق المكررة)', () => {
   const els = renderWith(true);
   const k = els['#dash2-kpis'].innerHTML, g = els['#dash2-grid'].innerHTML;
   assert.ok(k.includes('صافي دخل الدورات'));
   assert.ok(k.includes('المحصّل فعلياً'));
   assert.ok(k.includes('السيولة المتاحة'));
-  assert.ok(g.includes('التدفق النقدي'));
+  assert.ok(!g.includes('التدفق النقدي')); // أُزيلت: مكررة مع الشريط التنفيذي في dashboard-pro
   assert.ok(g.includes('أعمار الذمم'));
   assert.ok(g.includes('الدورات القادمة'));
 });
