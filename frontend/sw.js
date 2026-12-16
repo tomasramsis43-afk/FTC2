@@ -3,8 +3,8 @@
  * Handles caching, offline support, and background synchronization
  */
 
-const CACHE_VERSION = 'ftc-cache-v72';
-const RUNTIME_CACHE = 'ftc-runtime-v71';
+const CACHE_VERSION = 'ftc-cache-v73';
+const RUNTIME_CACHE = 'ftc-runtime-v72';
 // ملحوظة معمارية (تحديث): كانت ملفات JS/CSS/HTML تُستثنى من الكاش الفوري عمداً (راجع الشرح
 // القديم أسفل هذا السطر) لضمان وصول التحديثات فوراً. لكن هذا كان يفرض round-trip كامل للسيرفر
 // لكل ملف (22+ ملف JS) في كل فتحة للبرنامج حتى لو لم يتغيّر أي شيء فعلياً — بطيء خصوصاً على
@@ -22,6 +22,8 @@ const STATIC_ASSETS = [
   '/styles.css',
   '/design-v35.css',
   '/ui-fixes.css',
+  '/login-fx.css',
+  '/js/login-fx.js',
   '/js/ui-enhance.js',
   '/js/i18n-en.js',
   '/js/i18n-dom.js',
