@@ -140,7 +140,11 @@ async function arkkanCheckReady() {
     });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return await r.json();
-  } catch { return { ready: false, playwrightInstalled: false }; }
+  } catch {
+    /* الوكيل لا يرد (مقفول/لم يبدأ بعد) — هذا «غير متصل» وليس «playwright غير مثبتة»:
+       الرسالة الأخيرة كانت تظهر خطأً وتقفل زر المزامنة الكاملة كلما كان الوكيل مقفولاً. */
+    return { ready: false, unreachable: true };
+  }
 }
 
 /* طلب جلب واحد من الوكيل مع تصنيف الخطأ، حتى تعرف الدفعات الجماعية متى تتوقف:
@@ -1076,7 +1080,32 @@ async function arkkanEnsureAgentReady() {
   throw new Error('تعذّر اكتمال تجهيز الوكيل خلال المهلة — أعد الضغط بعد ثوانٍ');
 }
 
+/* حارس التشغيل: أي خطأ غير متوقع (مثلاً فشل الحفظ الختامي) كان يترك علامة «شغّال»
+   وقفل التشغيل معلّقين، فتقول كل أزرار أركان «في عملية شغالة» حتى إعادة فتح البرنامج.
+   الآن تُرفع العلامة والقفل وتُعاد الأزرار دائماً، مع رسالة بالسبب. */
 async function arkkanBulkSync() {
+  const wasRunning = _arkkanBulkRunning;
+  try {
+    return await _arkkanBulkSyncRun();
+  } catch (err) {
+    if (!wasRunning && _arkkanBulkRunning) {
+      _arkkanBulkRunning = false;
+      _arkkanBulkStop = false;
+      const startBtn = $('#btn-arkkan-bulk-start');
+      const stopBtn = $('#btn-arkkan-bulk-stop');
+      const wrap = $('#arkkan-progress-bar-wrap');
+      if (startBtn) startBtn.style.display = '';
+      if (stopBtn) { stopBtn.style.display = 'none'; stopBtn.disabled = false; stopBtn.textContent = '⏹ إيقاف'; }
+      if (wrap) wrap.style.display = 'none';
+      arkkanExamReleaseRunLock();
+      try { renderArkkanSyncTable(); } catch (e) {}
+    }
+    console.error('[arkkan] bulk sync failed', err);
+    showToast('توقفت المزامنة بسبب خطأ غير متوقع: ' + String((err && err.message) || err).slice(0, 120) + ' — ما تم قبله محفوظ، ويمكنك التشغيل مجدداً', 'error');
+  }
+}
+
+async function _arkkanBulkSyncRun() {
   if (_arkkanBulkRunning) { showToast('المزامنة الكاملة شغالة بالفعل', 'info'); return; }
   if (_arkkanExamRunLock.active) { arkkanExamRunBusyMessage(); return; }
   if (!SERVER_AUTH_TOKEN) { showToast('لا يوجد اتصال بالخادم حالياً', 'error'); return; }
@@ -2182,7 +2211,31 @@ function arkkanShowExamChangesReport(items, title, opts) {
 
 /* مشغّل صندوق عام — جلب (fetch) أو مقارنة (compare) — كل صندوق بعناصره وصفوفه.
    المقارنة: تراجع كل عميل من أركان، توازن المخزَّن بالمستخرج، وتحفظ أي اختلاف تلقائياً */
-async function arkkanExamBoxRun({ name, prefix, getRows, startSel, stopSel, progressSel, counterSel, doneMsg, mode }) {
+async function arkkanExamBoxRun(opts) {
+  const st = examBulkState(opts.name);
+  const wasRunning = st.running;
+  try {
+    return await _arkkanExamBoxRunInner(opts);
+  } catch (err) {
+    // نفس حارس المزامنة الكاملة: لا نترك الصندوق/القفل معلّقاً بعد خطأ غير متوقع
+    if (!wasRunning && st.running) {
+      st.running = false;
+      st.stop = false;
+      const startBtn = $(opts.startSel);
+      const stopBtn = $(opts.stopSel);
+      const wrap = opts.progressSel ? $(opts.progressSel.replace('progress', 'progress-wrap')) : null;
+      if (startBtn) startBtn.style.display = '';
+      if (stopBtn) { stopBtn.style.display = 'none'; stopBtn.disabled = false; stopBtn.textContent = '⏹ إيقاف'; }
+      if (wrap) wrap.style.display = 'none';
+      arkkanExamReleaseRunLock();
+      try { renderArkkanExamsTable(); } catch (e) {}
+    }
+    console.error('[arkkan] exam run failed', err);
+    showToast('توقف التشغيل بسبب خطأ غير متوقع: ' + String((err && err.message) || err).slice(0, 120) + ' — ما تم قبله محفوظ، ويمكنك التشغيل مجدداً', 'error');
+  }
+}
+
+async function _arkkanExamBoxRunInner({ name, prefix, getRows, startSel, stopSel, progressSel, counterSel, doneMsg, mode }) {
   const compare = mode === 'compare';
   const st = examBulkState(name);
   if (st.running) {
