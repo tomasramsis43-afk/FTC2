@@ -262,6 +262,8 @@
     // فواتير الدورات غير المطابقة (القيمة الفعلية بالإيصال ≠ قيمة النظام)
     var mismatched = safe(function(){
       return courseInvoiceClients().filter(function(c){
+        // نفس قاعدة صفحة فواتير الدورات: فرق تقريب أركان لا يُعد عدم مطابقة
+        if(typeof courseInvoiceIsMismatch === 'function') return courseInvoiceIsMismatch(c);
         var actual = num(c.receiptActualValue);
         return actual > 0 && Math.abs(actual - centerIncome(c)) >= 0.01;
       }).length;

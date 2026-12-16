@@ -351,7 +351,7 @@ function num(v){
   const n = parseFloat(s);
   return isNaN(n) ? 0 : n;
 }
-function fmt(n){ return n.toLocaleString('en-US',{maximumFractionDigits:2}); }
+function fmt(n){ if(typeof n==='number' && Math.abs(n) < 0.005) n = 0; /* لا «-0» لفروق كسرية متناهية الصغر */ return n.toLocaleString('en-US',{maximumFractionDigits:2}); }
 /* ---------------- تفقيط المبالغ (تحويل الرقم إلى كتابة بالحروف) ---------------- */
 function numberToArabicWords(amount){
   amount = Math.round((num(amount) + Number.EPSILON) * 100) / 100;
