@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl"><head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b1736">
+<meta name="theme-color" content="#0a63d1">
 <title>نظام إدارة العملاء</title>
 <link rel="manifest" href="/manifest.json">
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="design-v35.css">
 <link rel="stylesheet" href="ui-fixes.css">
 <link rel="stylesheet" href="login-fx.css">
+<link rel="stylesheet" href="trova-identity.css">
 <script defer src="vendor/xlsx.full.min.js"></script>
 <script defer src="vendor/qrious.min.js"></script>
 <script defer src="vendor/html2canvas.min.js"></script>
@@ -31,7 +32,7 @@
 <div id="license-screen" style="position: fixed; inset: 0px; z-index: 220; display: none; align-items: center; justify-content: center; padding: 20px;">
   <svg class="geo-bg geo-bg-abs" aria-hidden="true" focusable="false"><use href="#geo-art" width="100%" height="100%"/></svg>
   <div class="login-box">
-    <div class="seal"><img src="assets/img/logo.png" alt="FTC" loading="lazy"></div>
+    <div class="seal"><img src="assets/img/trova-mark.svg" alt="Trova" class="trova-mark"></div>
     <h2>تفعيل البرنامج</h2>
     <p class="sub">أدخل كود الترخيص الخاص بمنشأتكم</p>
     <form id="license-form">
@@ -51,7 +52,7 @@
       <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"></path></svg>
       <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:none;"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M2 12h2M20 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4"></path></svg>
     </button>
-    <div class="login-logo-panel"><img src="assets/img/logo.png" alt="FTC" loading="lazy"></div>
+    <div class="login-logo-panel"><img src="assets/img/trova-mark.svg" alt="Trova" class="trova-mark"></div>
     <div class="login-box">
       <h2>تسجيل الدخول</h2>
       <p class="sub">أدخل اسم المستخدم وكلمة المرور للمتابعة</p>
@@ -94,7 +95,7 @@
 
   <header class="top">
     <div class="brand">
-      <div class="seal"><img src="assets/img/logo.png" alt="FTC" loading="lazy"></div>
+      <div class="seal"><img src="assets/img/trova-mark.svg" alt="Trova" class="trova-mark"></div>
       <div>
         <h1 data-i18n="appTitle">نظام إدارة العملاء</h1>
         <div class="brand-sub">
