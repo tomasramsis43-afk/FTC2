@@ -77,8 +77,11 @@ try { playwright = require('playwright'); } catch { playwright = null; }
       (%USERPROFILE%/.arkkan-receipts-cache/) حتى لا يُعاد تسلّق
       موقع أركان عند كل طلب مكرر. يقرأ فوراً (< ثانية). ──
    ══════════════════════════════════════════════ */
+/* المجلد الافتراضي داخل مجلد المستخدم (قابل للكتابة دائماً). سابقاً كان
+   «C:/Program Files/FTC2» — غير موجود في التثبيت لكل مستخدم ويحتاج صلاحيات مدير،
+   ففشل الحفظ بصمت وكان كل طلب إيصالات يعود لموقع أركان من جديد. */
 const _receiptsCacheDir = cfg.CACHE.DIR
-  || 'C:\\Program Files\\FTC2\\.arkkan-receipts-cache';
+  || path.join(os.homedir(), '.arkkan-receipts-cache');
 function ensureReceiptsCacheDir() {
   try { fs.mkdirSync(_receiptsCacheDir, { recursive: true }); } catch {}
 }
@@ -95,12 +98,19 @@ function loadReceiptCache(clientId) {
     return data;
   } catch { return null; }
 }
+let _receiptsCacheWarned = false;
 function saveReceiptCache(clientId, data) {
   try {
     ensureReceiptsCacheDir();
     fs.writeFileSync(_receiptsCachePath(clientId),
       JSON.stringify({ ...data, cachedAt: new Date().toISOString() }), 'utf8');
-  } catch {}
+  } catch (e) {
+    // مرة واحدة في السجل بدل الفشل الصامت التام
+    if (!_receiptsCacheWarned) {
+      _receiptsCacheWarned = true;
+      log.warn(`receipts: تعذّر حفظ الكاش في ${_receiptsCacheDir}: ${e.message}`);
+    }
+  }
 }
 function clearReceiptsCache() {
   try {
