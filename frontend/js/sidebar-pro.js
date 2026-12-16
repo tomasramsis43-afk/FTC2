@@ -149,8 +149,8 @@
   }
 
   function showTip(btn){
-    if(!nav.classList.contains('collapsed')) return;
-    if(window.matchMedia && window.matchMedia('(max-width: 900px)').matches) return;
+    // الشريط السفلي أيقونات فقط: الاسم يظهر دائماً عند المرور (ما عدا اللمس)
+    if(window.matchMedia && window.matchMedia('(hover: none)').matches) return;
     var label = labelOf(btn);
     if(!label) return;
 
@@ -169,11 +169,11 @@
     var tw = tip.offsetWidth;
     var th = tip.offsetHeight;
     var gap = 10;
-    var left = r.left - tw - gap;
-    if(left < 8) left = r.right + gap;
-    if(left + tw > window.innerWidth - 8) left = window.innerWidth - tw - 8;
-    var top = r.top + (r.height - th) / 2;
-    top = Math.max(8, Math.min(top, window.innerHeight - th - 8));
+    // فوق الأيقونة وفي منتصفها، داخل حدود الشاشة
+    var left = r.left + (r.width - tw) / 2;
+    left = Math.min(left, window.innerWidth - tw - 8);
+    var top = r.top - th - gap;
+    if(top < 8) top = r.bottom + gap;
 
     tip.style.left = Math.max(8, left) + 'px';
     tip.style.top = top + 'px';

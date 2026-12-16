@@ -362,12 +362,6 @@ nav.tabs .nav-dock { justify-content: flex-start !important; }
 .fab-quickadd { bottom: 104px !important; }
 .toast-stack { bottom: 108px !important; }
 
-@media (max-width: 1200px) and (min-width: 761px) {
-  nav.tabs, nav.tabs.collapsed { padding-inline: 6px !important; gap: 1px !important; }
-  nav.tabs button[data-view] { min-width: 50px; padding-inline: 3px !important; font-size: 10px !important; }
-  nav.tabs .nav-dock .nav-dock-btn { min-width: 50px; padding-inline: 3px !important; font-size: 10px !important; }
-  nav.tabs .nav-section-label { margin-inline: 2px !important; }
-}
 @media (max-width: 760px) {
   .main-content { padding-bottom: 100px !important; }
   nav.tabs, nav.tabs.collapsed { inset: auto 8px calc(8px + env(safe-area-inset-bottom, 0px)) 8px !important; justify-content: flex-start; padding-inline: 6px !important; border-radius: 16px !important; }
@@ -377,3 +371,63 @@ nav.tabs .nav-dock { justify-content: flex-start !important; }
 }
 @media print { nav.tabs { display: none !important; } }
 nav.tabs .nav-dock .nav-dock-btn svg { width: 28px !important; height: 28px !important; padding: 5px !important; margin: 0 !important; }
+
+/* ── الشريط السفلي: أيقونات فقط ومدمج؛ الاسم يظهر في تلميح عند المرور (sidebar-pro.js) ── */
+nav.tabs,
+nav.tabs.collapsed {
+  left: 50% !important;
+  right: auto !important;
+  transform: translateX(-50%) !important;
+  width: max-content !important;
+  max-width: calc(100vw - 32px) !important;
+  padding: 5px 8px !important;
+  gap: 2px !important;
+  border-radius: 16px !important;
+  justify-content: flex-start !important;
+}
+nav.tabs button[data-view],
+nav.tabs.collapsed button[data-view],
+nav.tabs .nav-dock .nav-dock-btn {
+  flex: 0 0 auto !important;
+  width: 42px !important;
+  min-width: 42px !important;
+  max-width: 42px !important;
+  height: 42px !important;
+  min-height: 42px !important;
+  padding: 0 !important;
+  gap: 0 !important;
+  border-radius: 11px !important;
+}
+/* الاسم مخفي بصرياً فقط: قارئ الشاشة لا يزال يقرؤه */
+nav.tabs button[data-view] > span:not(.nav-badge),
+nav.tabs.collapsed button[data-view] > span:not(.nav-badge),
+nav.tabs .nav-dock .nav-dock-btn > span:not(.nav-badge) {
+  position: absolute !important;
+  width: 1px !important; height: 1px !important;
+  overflow: hidden !important;
+  clip: rect(0 0 0 0) !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+  margin: -1px !important; padding: 0 !important;
+}
+nav.tabs button[data-view] svg,
+nav.tabs.collapsed button[data-view] svg,
+nav.tabs .nav-dock .nav-dock-btn svg {
+  width: 32px !important; height: 32px !important; padding: 7px !important;
+}
+nav.tabs button[data-view] .nav-badge {
+  top: 1px; inset-inline-end: 1px;
+  min-width: 15px; height: 15px; font-size: 9px; padding: 0 3px;
+}
+nav.tabs .nav-section-label,
+nav.tabs.collapsed .nav-section-label { margin: 8px 3px !important; }
+nav.tabs .nav-dock { padding-inline-start: 4px !important; gap: 2px; }
+.main-content { padding-bottom: 84px !important; }
+.fab-quickadd { bottom: 76px !important; }
+.toast-stack { bottom: 80px !important; }
+@media (max-width: 760px) {
+  nav.tabs, nav.tabs.collapsed { max-width: calc(100vw - 16px) !important; bottom: calc(8px + env(safe-area-inset-bottom, 0px)) !important; }
+  .main-content { padding-bottom: 76px !important; }
+  .fab-quickadd { bottom: 72px !important; }
+  .toast-stack { bottom: 76px !important; }
+}
