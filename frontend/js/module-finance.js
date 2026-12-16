@@ -304,20 +304,56 @@ function vaultKnownMethodOptions(){
   vaultTx.forEach(t=>{ if(t.method && !definedSet.has(t.method)) extra.add(t.method); });
   return defined.concat(Array.from(extra).sort((a,b)=>a.localeCompare(b,'ar')));
 }
+/* ── تصنيف الحركة للعرض والفلترة والتصدير ──
+   المصروفات: التصنيف المُدخل. الإيرادات لا تُدخل لها تصنيفات، فيُستنتج تلقائياً من طبيعتها
+   (عرض فقط — لا يُكتب شيء في بيانات الحركة):
+     دفعة مربوطة بعميل ← اسم دورته (مثل «سلامة الغذاء»)، أو «رسوم دورة» لو الدورة غير محددة
+     حوالة شركة ← «تحويل شركة»   ·   وارد يدوي غير مربوط ← «إيراد آخر»
+   لو حُفظ للوارد تصنيف صريح يوماً ما فهو المعتمد. */
+const VAULT_INCOME_CAT_COMPANY = 'تحويل شركة';
+const VAULT_INCOME_CAT_COURSE = 'رسوم دورة';
+const VAULT_INCOME_CAT_OTHER = 'إيراد آخر';
+let _vaultCatCtx = null;
+function vaultCategoryCtx(){
+  // فهارس العملاء تُبنى مرة واحدة وتُعاد ما دام مصفوفة العملاء نفسها لم تتغير
+  const list = Array.isArray(clients) ? clients : [];
+  if(_vaultCatCtx && _vaultCatCtx.ref===list && _vaultCatCtx.len===list.length && Date.now()-_vaultCatCtx.at < 3000) return _vaultCatCtx;
+  const byId = new Map(), byClientId = new Map();
+  for(const c of list){
+    if(!c) continue;
+    if(c.id) byId.set(c.id, c);
+    if(c.clientId && !byClientId.has(String(c.clientId))) byClientId.set(String(c.clientId), c);
+  }
+  _vaultCatCtx = { ref:list, len:list.length, at:Date.now(), byId, byClientId };
+  return _vaultCatCtx;
+}
+function vaultTxCategory(t){
+  if(!t) return '';
+  const explicit = String(t.category||'').trim();
+  if(t.type!=='in') return explicit;
+  if(explicit) return explicit;
+  if(t.companyTransferId) return VAULT_INCOME_CAT_COMPANY;
+  const ctx = vaultCategoryCtx();
+  const client = (t.autoClientId && ctx.byId.get(t.autoClientId)) || (t.clientId && ctx.byClientId.get(String(t.clientId))) || null;
+  if(client) return String(client.courseType||'').trim() || VAULT_INCOME_CAT_COURSE;
+  if(t.autoClientId || t.clientId) return VAULT_INCOME_CAT_COURSE;
+  return VAULT_INCOME_CAT_OTHER;
+}
+
 /* خيارات فلتر التصنيف: تصنيفات المصروفات المُعرَّفة فى الإعدادات + أى تصنيف مستخدم فعلياً فى الحركات (حتى لو حُذف من الإعدادات لاحقاً) */
 const VAULT_NO_CATEGORY = '__none__';
 function vaultKnownCategoryOptions(){
   const defined = (settings.expenseCategories||[]).filter(Boolean);
   const definedSet = new Set(defined);
   const extra = new Set();
-  vaultTx.forEach(t=>{ const c = String(t.category||'').trim(); if(c && !definedSet.has(c)) extra.add(c); });
+  vaultTx.forEach(t=>{ const c = vaultTxCategory(t); if(c && !definedSet.has(c)) extra.add(c); });
   return defined.concat(Array.from(extra).sort((a,b)=>a.localeCompare(b,'ar')));
 }
 function repopulateVaultCategoryFilter(){
   const sel = $('#v-filter-category');
   if(!sel) return;
   repopulateFilterSelectPreserve(sel, vaultKnownCategoryOptions(), 'كل التصنيفات');
-  // خيار "بدون تصنيف" (الحركات الواردة وأى صادر بلا تصنيف) — قيمته خاصة فلا يتعارض مع اسم تصنيف حقيقى
+  // خيار "بدون تصنيف" (أى صادر بلا تصنيف — الواردة لها تصنيف تلقائى) — قيمته خاصة فلا يتعارض مع اسم تصنيف حقيقى
   const prev = selectedFilterValues(sel);
   const first = sel.options[0];
   if(first) first.insertAdjacentHTML('afterend', `<option value="${VAULT_NO_CATEGORY}">بدون تصنيف</option>`);
@@ -385,7 +421,7 @@ function vaultFilteredRows(){
     if(destVals.length && !destVals.includes(t.destination||'vault')) return false;
     if(methodVals.length && !methodVals.includes(t.method||'')) return false;
     if(categoryVals.length){
-      const cat = String(t.category||'').trim();
+      const cat = vaultTxCategory(t);
       if(!categoryVals.includes(cat || VAULT_NO_CATEGORY)) return false;
     }
     if(dupOnly && !(t.clientId && dupIds.has(t.clientId))) return false;
@@ -1075,7 +1111,7 @@ function renderVault(){
       <td data-label="الحساب"><span class="stamp paid">${destLabel(t.destination||'vault')}</span></td>
       <td data-label="النوع"><span class="stamp ${t.type==='in'?'paid':'owe'}">${t.type==='in'?'وارد':(t.isReturn?'مردود مبيعات':'صادر')}</span></td>
       <td class="mono" data-label="رقم الهوية"${isDup?' style="color:var(--red); font-weight:700;" title="رقم هوية مكرر — ظهر أكثر من مرة في حركات الخزنة/البنك/الشبكة"':''}>${escapeHtml(t.clientId||'—')}${isDup?' ⚠️':''}</td>
-      <td data-label="التصنيف">${escapeHtml(t.type==='out' ? (t.category||'—') : '—')}</td>
+      <td data-label="التصنيف">${escapeHtml(t.type==='in' ? (vaultTxCategory(t)||'—') : (t.type==='out' ? (t.category||'—') : '—'))}</td>
       <td data-label="طريقة الدفع">${escapeHtml(t.method||'')}</td>
       <td class="mono" data-label="رقم فاتورة الشبكة">${escapeHtml(t.networkInvoice||'—')}</td>
       <td class="mono${vaultInlineEditable(t)?' editable-cell':''}" data-label="المبلغ"${vaultInlineEditable(t)?` data-inline-field="amount" data-inline-id="${t.id}" title="انقر مرتين للتعديل السريع"`:''}>${fmt(num(t.amount))}${!vaultTxCountsTowardBalance(t) ? ` <span class="stamp owe" title="لم تُسوَّ بعد — لا تُحتسب ضمن رصيد الخزنة حتى تُسوَّى من صندوق تسويات الاستقبال">معلّق</span>` : ''}${isVPending ? ` <span class="stamp owe" title="سجّلها الاستقبال — بانتظار اعتماد الأدمن، لا تدخل رصيد/حسابات/تقارير الأدوار الأخرى حتى الاعتماد">⏳ قيد الاعتماد</span>` : ''}${isAnomaly ? ` <span class="stamp owe" title="مبلغ غير معتاد إحصائياً مقارنة بمتوسط هذا التصنيف — يستحق المراجعة">⚠️ غير معتاد</span>` : ''}</td>
@@ -2244,7 +2280,7 @@ $('#btn-extract-nomethod')?.addEventListener('click', ()=>{
     'الرقم التسلسلي الرسمي': t.seq||'', 'التاريخ': t.date||'',
     'الحساب': destLabel(t.destination||'vault'), 'النوع': t.isReturn?'مردود مبيعات':(t.type==='in'?'وارد':'صادر'),
     'رقم الهوية': t.clientId||'', 'العميل / البيان': (t.type==='in'||t.isReturn)?(t.clientName||t.manual||''):(t.category||''),
-    'التصنيف': t.type==='out' ? (t.category||'') : '', 'المبلغ': num(t.amount), 'ملاحظات': t.notes||''
+    'التصنيف': (t.type==='out' || t.type==='in') ? vaultTxCategory(t) : '', 'المبلغ': num(t.amount), 'ملاحظات': t.notes||''
   }));
   downloadXlsx(`حركات_بدون_طريقة_دفع_${stampNow()}.xlsx`, 'بدون طريقة دفع', reportRows);
   showToast(`تم استخراج ${rows.length} حركة بدون طريقة دفع`);
@@ -2252,7 +2288,7 @@ $('#btn-extract-nomethod')?.addEventListener('click', ()=>{
 $('#btn-export-vault')?.addEventListener('click', ()=>{
   const rows = vaultFilteredRows();
   const headers = ['الرقم التسلسلي الرسمي','التاريخ','الحساب','النوع','رقم الهوية','العميل/البيان','التصنيف','مستلم المبلغ (للمصروفات)','طريقة الدفع','رقم فاتورة الشبكة','المبلغ','ملاحظات'];
-  const data = rows.map(t=>[t.seq||'', t.date, destLabel(t.destination||'vault'), t.isReturn?'مردود مبيعات':(t.type==='in'?'وارد':'صادر'), t.clientId, ((t.type==='in'||t.isReturn)?(t.clientName||t.manual):(t.category)) + (t.clientId ? ' ('+t.clientId+')' : ''), t.category, t.recipientName||'', t.method, t.networkInvoice||'', t.amount, t.notes]);
+  const data = rows.map(t=>[t.seq||'', t.date, destLabel(t.destination||'vault'), t.isReturn?'مردود مبيعات':(t.type==='in'?'وارد':'صادر'), t.clientId, ((t.type==='in'||t.isReturn)?(t.clientName||t.manual):(t.category)) + (t.clientId ? ' ('+t.clientId+')' : ''), (t.type==='in' ? vaultTxCategory(t) : t.category), t.recipientName||'', t.method, t.networkInvoice||'', t.amount, t.notes]);
   const csv = '\uFEFF'+[headers, ...data].map(r=>r.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\n');
   const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
   const a = document.createElement('a');
