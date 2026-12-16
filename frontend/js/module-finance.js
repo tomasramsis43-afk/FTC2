@@ -274,7 +274,9 @@ function vaultFilteredDailyTrend(rows){
   rows.forEach(t=>{
     const d = t.date || '—';
     if(!map[d]) map[d] = {in:0, out:0};
-    if(t.type==='in') map[d].in += num(t.amount); else map[d].out += num(t.amount);
+    // نفس قاعدة الرصيد والكروت: الوارد المعلّق (لم يُسوَّ بعد) لا يُحتسب
+    if(t.type==='in'){ if(vaultTxCountsTowardBalance(t)) map[d].in += num(t.amount); }
+    else map[d].out += num(t.amount);
   });
   const labels = Object.keys(map).sort((a,b)=>a.localeCompare(b));
   const income = labels.map(d=>Math.round(map[d].in*100)/100);
@@ -286,10 +288,14 @@ function vaultFilteredDailyTrend(rows){
     {name:'الصافي', color:'var(--gold-dark)', values:net},
   ]};
 }
-/* توزيع نتائج الفلتر الحالي حسب طريقة الدفع */
+/* المقبوضات (الوارد فقط) ضمن نتائج الفلتر الحالي حسب طريقة الدفع — كان يجمع الوارد والصادر
+   معاً لنفس الطريقة فيخرج رقم بلا معنى (محصَّل نقدي + مصروف نقدي). */
 function vaultFilteredMethodTotals(rows){
   const map = {};
-  rows.forEach(t=>{ const k = t.method || 'غير محدد'; map[k] = (map[k]||0) + num(t.amount); });
+  rows.forEach(t=>{
+    if(t.type!=='in' || !vaultTxCountsTowardBalance(t)) return;
+    const k = t.method || 'غير محدد'; map[k] = (map[k]||0) + num(t.amount);
+  });
   return Object.entries(map).sort((a,b)=>b[1]-a[1]).map(([k,v])=>[k, Math.round(v*100)/100]);
 }
 /* خيارات فلتر "طريقة الدفع": طرق الدفع المُعرَّفة حالياً في الإعدادات + أي نص طريقة دفع
@@ -409,10 +415,12 @@ function vaultFilteredRows(){
   const anomalyOnly = $('#v-filter-anomaly')?.checked;
   const anomalyIds = anomalyOnly ? vaultAnomalyIds() : null;
   const frecepVals = $('#v-filter-reception') ? selectedFilterValues($('#v-filter-reception')) : [];
+  const ctx = vaultCategoryCtx(); // فهارس العملاء (بالمعرّف ورقم الهوية) بدل clients.find لكل حركة
+  const transferById = q ? new Map((companyTransfers||[]).map(ct=>[ct.id, ct])) : null;
   return vaultTx.filter(t=>{
     if(anomalyOnly && !anomalyIds.has(t.id)) return false;
     if(frecepVals.length){
-      const linkedClient = t.autoClientId ? clients.find(c=>c.id===t.autoClientId) : null;
+      const linkedClient = t.autoClientId ? ctx.byId.get(t.autoClientId) : null;
       if(!linkedClient || !frecepVals.includes(linkedClient.createdBy)) return false;
     }
     if(from && t.date < from) return false;
@@ -431,14 +439,15 @@ function vaultFilteredRows(){
       // وليس متدرباً بعينه. فبدون هذه الإضافة، البحث برقم هوية متدرب مرتبط بحوالة شركة لا يُظهر شيئاً
       // رغم أن مبلغه فعلياً مُرحَّل ضمن هذا القيد. فنضيف أرقام هويات وأسماء كل متدربي الحوالة لمجال البحث.
       const companyTraineeInfo = t.companyTransferId ? (()=>{
-        const tr = companyTransfers.find(ct=>ct.id===t.companyTransferId);
+        const tr = transferById.get(t.companyTransferId);
         if(!tr) return '';
         return (tr.trainees||[]).map(x=>{
-          const cl = clients.find(c=>c.clientId===x.clientId);
+          const cl = ctx.byClientId.get(String(x.clientId));
           return [x.clientId, cl?cl.name:''].join(' ');
         }).join(' ');
       })() : '';
-      const hay = [t.clientName,t.clientId,t.manual,t.category,t.notes,companyTraineeInfo].join(' ').toLowerCase();
+      // يشمل التصنيف التلقائي للوارد (اسم الدورة) والرقم التسلسلي وفاتورة الشبكة وطريقة الدفع والمستلم
+      const hay = [t.clientName,t.clientId,t.manual,vaultTxCategory(t),t.notes,t.recipientName,t.method,t.networkInvoice,t.seq?('#'+t.seq):'',companyTraineeInfo].join(' ').toLowerCase();
       if(!hay.includes(q)) return false;
     }
     return true;
@@ -643,19 +652,6 @@ function balanceOf(dest){
   _balanceCache[dest]=v; _balanceCacheVersion=vaultTxVersion;
   return v;
 }
-/* بطاقة الرصيد المتوقع للخزنة (كاش) — تقدير تقريبي وليس ضماناً، مبني على متوسط أداء الأيام الماضية فقط */
-function renderProjectedBalanceCard(){
-  const p = projectedBalance('vault');
-  if(p.daysOfData < 3){
-    return `<div class="card"><div class="k">الرصيد المتوقع (الخزنة كاش)</div><div class="v" style="font-size:14px; color:var(--text-muted);">بيانات غير كافية للتقدير (أقل من 3 أيام حركة مؤخراً)</div></div>`;
-  }
-  const trendIcon = p.avgDailyNet>=0 ? '📈' : '📉';
-  return `<div class="card">
-    <div class="k">الرصيد المتوقع (الخزنة كاش)</div>
-    <div class="v ${p.endOfWeek<0?'red':''}">${fmt(p.endOfWeek)} <span style="font-size:12px; font-weight:400;">نهاية الأسبوع</span></div>
-    <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">${trendIcon} متوسط صافي يومي: ${fmt(p.avgDailyNet)} (بناءً على ${p.daysOfData} يوم من آخر 30 يوماً) — تقدير تقريبي وليس ضماناً</div>
-  </div>`;
-}
 /* بطاقة ملخص الحركات غير المعتادة إحصائياً ضمن النتائج المفلترة حالياً */
 function renderAnomalyCard(filteredRows){
   const anomalyIds = vaultAnomalyIds();
@@ -703,10 +699,14 @@ function renderCashFlowForecastChart(dest){
     running += (p.avgDailyNet||0);
     futBalances.push(Math.round(running*100)/100);
   }
+  const sumEl = $('#vault-forecast-summary');
   if(p.daysOfData < 3){
+    if(sumEl) sumEl.innerHTML = '';
     el.innerHTML = '<div style="color:var(--text-muted); font-size:13px;">بيانات غير كافية لعرض توقع موثوق (أقل من 3 أيام حركة مؤخراً)</div>';
     return;
   }
+  // ملخص الرصيد المتوقع (كان كارتاً منفصلاً مكرراً لنفس الحساب أعلى الشاشة)
+  if(sumEl) sumEl.innerHTML = `المتوقع نهاية الأسبوع: <b class="mono ${p.endOfWeek<0?'red':''}">${fmt(p.endOfWeek)}</b> · ${p.avgDailyNet>=0?'📈':'📉'} متوسط صافي يومي <span class="mono">${fmt(p.avgDailyNet)}</span> (من ${p.daysOfData} يوم حركة في آخر 30 يوماً) — تقدير تقريبي وليس ضماناً`;
 
   const allLabels = [...histDates, ...futDates];
   const allValues = [...histBalances, ...futBalances];
@@ -744,37 +744,6 @@ function renderCashFlowForecastChart(dest){
       <polyline points="${futPts}" fill="none" stroke="var(--gold-dark)" stroke-width="2.5" stroke-dasharray="6 4" stroke-linejoin="round" stroke-linecap="round"/>
       ${labelsHtml}
     </svg>`;
-}
-/* ---------------- لمحة سريعة: الفعلي مقابل الموازنة للشهر الحالي داخل شيت الحركات المالية ----------------
-   يعتمد بالكامل على بيانات شاشة الموازنة التقديرية (EPM) الموجودة أصلاً في module-accounting.js
-   (budgetEntries, actualForLineMonth) بدل تكرار المنطق، فيبقى الرقمان متطابقين دائماً بين الشاشتين. */
-function renderVaultBudgetGlance(){
-  const el = $('#vault-budget-glance-cards');
-  if(!el) return;
-  if(typeof budgetLineSources!=='function' || typeof actualForLineMonth!=='function'){
-    el.innerHTML = `<div class="card"><div class="k">الموازنة التقديرية</div><div class="v" style="font-size:13px; color:var(--text-muted);">غير متاحة حالياً</div></div>`;
-    return;
-  }
-  const now = new Date();
-  const year = now.getFullYear(), monthIdx = now.getMonth();
-  const sources = budgetLineSources();
-  let budgetExp = 0, actualExp = 0, budgetRev = 0, actualRev = 0;
-  sources.expense.forEach(key=>{
-    const entry = getBudgetEntry(year, 'expense', key);
-    budgetExp += entry ? num(entry.months[monthIdx]) : 0;
-    actualExp += actualForLineMonth('expense', key, year, monthIdx);
-  });
-  sources.revenue.forEach(key=>{
-    const entry = getBudgetEntry(year, 'revenue', key);
-    budgetRev += entry ? num(entry.months[monthIdx]) : 0;
-    actualRev += actualForLineMonth('revenue', key, year, monthIdx);
-  });
-  const expPct = budgetExp!==0 ? (actualExp/budgetExp*100) : (actualExp>0 ? null : 0);
-  const revPct = budgetRev!==0 ? (actualRev/budgetRev*100) : (actualRev>0 ? null : 0);
-  el.innerHTML = `
-    <div class="card"><div class="k">نسبة تنفيذ المصروفات المخططة (هذا الشهر)</div><div class="v ${expPct!==null && expPct>100?'red':'gold'}">${expPct===null?'—':fmt(expPct)+'%'}</div><div style="font-size:11px; color:var(--text-muted); margin-top:4px;">فعلي ${fmt(actualExp)} / مخطط ${fmt(budgetExp)}</div></div>
-    <div class="card"><div class="k">نسبة تحقيق الإيرادات المخططة (هذا الشهر)</div><div class="v teal">${revPct===null?'—':fmt(revPct)+'%'}</div><div style="font-size:11px; color:var(--text-muted); margin-top:4px;">فعلي ${fmt(actualRev)} / مخطط ${fmt(budgetRev)}</div></div>
-  `;
 }
 /* ================= المرحلة 3: الحركات المتكررة والمجدولة تلقائياً ================= */
 /* ---------------- اكتشاف الأنماط المتكررة تلقائياً ----------------
@@ -963,6 +932,7 @@ document.addEventListener('click', async e=>{
    بنفس بيانات القالب مع تسجيلها في سجل التدقيق وسجل التراجع (Undo) تماماً كأي حركة يدوية،
    وتُحترَم فترة القفل المحاسبي (لو الشهر مقفل، لا تُنشأ الحركة وتبقى مستحقة لحين فتح القفل). */
 let _dueScheduleRunPromise = null;
+let _dueScheduleLastCheck = 0;
 async function runDueScheduledVaultTx(){
   // single-flight: renderVault تُستدعى من عشرات الأماكن وكل استدعاء يشغّل هذه الدالة (وقائمة
   // renderAllViewsAfterLoad تستدعيها مع أنشطة أخرى متزامنة). بدون حارس، استدعاءان متزامنان
@@ -1037,11 +1007,20 @@ function renderVault(){
   populateSelect($('#vf-category'), settings.expenseCategories, false);
   repopulateFilterSelectPreserve($('#v-filter-method'), vaultKnownMethodOptions(), 'كل طرق الدفع');
   repopulateVaultCategoryFilter();
-  runDueScheduledVaultTx().then(ran=>{ if(ran) renderVault(); });
+  // تنفيذ القوالب المجدولة المستحقة: مرة كل 10 دقائق على الأكثر (يُشغَّل أيضاً عند فتح البرنامج)
+  // بدل كل عملية رسم — كانت كل إعادة رسم للشاشة تفحص وتكتب بيانات.
+  if(Date.now() - _dueScheduleLastCheck > 600000){
+    _dueScheduleLastCheck = Date.now();
+    runDueScheduledVaultTx().then(ran=>{ if(ran) renderVault(); });
+  }
   renderRecurringSuggestions();
   renderScheduledVaultTable();
   const dl = $('#dl-clients');
-  dl.innerHTML = clients.filter(c=>c.clientId).map(c=>`<option value="${escapeHtml(c.clientId)}" label="${escapeHtml(c.name)}"></option>`).join('');
+  // قائمة اقتراح أرقام الهوية تُبنى فقط لو تغيّر العملاء (كانت تُبنى لآلاف العملاء مع كل رسم)
+  if(dl && (dl._srcRef !== clients || dl._srcLen !== clients.length)){
+    dl.innerHTML = clients.filter(c=>c.clientId).map(c=>`<option value="${escapeHtml(c.clientId)}" label="${escapeHtml(c.name)}"></option>`).join('');
+    dl._srcRef = clients; dl._srcLen = clients.length;
+  }
 
   const rows = applyVaultColumnSort(vaultFilteredRows());
   const periodIn = rows.filter(t=>t.type==='in' && vaultTxCountsTowardBalance(t)).reduce((s,t)=>s+num(t.amount),0);
@@ -1055,7 +1034,6 @@ function renderVault(){
     <div class="card"><div class="k">شبكة المركز — حسب الفلتر الحالي</div><div class="v ${netOfDestFiltered('network')<0?'red':'gold'}">${fmt(netOfDestFiltered('network'))}</div><div style="font-size:11px; color:var(--text-muted); margin-top:4px;">الرصيد الفعلي الكلي (بدون فلتر): ${fmt(balanceOf('network'))}</div></div>
     <div class="card"><div class="k">شبكة المستوصف — حسب الفلتر الحالي</div><div class="v ${netOfDestFiltered('network2')<0?'red':'gold'}">${fmt(netOfDestFiltered('network2'))}</div><div style="font-size:11px; color:var(--text-muted); margin-top:4px;">الرصيد الفعلي الكلي (بدون فلتر): ${fmt(balanceOf('network2'))}</div></div>
     <div class="card"><div class="k">صافي الفترة المحددة (كل الحسابات المفلترة)</div><div class="v">${fmt(periodIn-periodOut)}</div></div>
-    ${renderProjectedBalanceCard()}
     ${renderAnomalyCard(rows)}
   `;
 
@@ -1165,13 +1143,12 @@ function renderVault(){
   };
   _deferCharts(()=>{
     const catTotals = {};
-    rows.filter(t=>t.type==='out').forEach(t=>{ const k=t.category||'أخرى'; catTotals[k]=(catTotals[k]||0)+num(t.amount); });
+    rows.filter(t=>t.type==='out').forEach(t=>{ const k=t.category||'بدون تصنيف'; catTotals[k]=(catTotals[k]||0)+num(t.amount); });
     drawBars('#chart-expense-cat', Object.entries(catTotals).sort((a,b)=>b[1]-a[1]).map(([k,v])=>[k, Math.round(v*100)/100]));
     const dailyTrend = vaultFilteredDailyTrend(rows);
     drawLineChart('#chart-vault-daily', dailyTrend.labels, dailyTrend.series);
     drawBars('#chart-vault-method', vaultFilteredMethodTotals(rows));
     renderCashFlowForecastChart('vault');
-    renderVaultBudgetGlance();
   });
 }
 
@@ -2216,31 +2193,38 @@ document.addEventListener('click', async e=>{
 function renderVaultLockStatus(){
   const el = $('#vault-lock-status');
   if(!el) return;
-  el.textContent = settings.vaultLockedThrough
-    ? `مُقفلة حتى ${settings.vaultLockedThrough} — لا يمكن إضافة/تعديل/حذف أي حركة بتاريخ يقع في هذه الفترة أو قبلها`
+  const lock = vaultLockedThroughDate();
+  el.textContent = lock
+    ? `مُقفلة حتى ${lock} — لا يمكن إضافة/تعديل/حذف أي حركة بتاريخ يقع في هذه الفترة أو قبلها`
     : 'لا يوجد قفل حالياً — كل الفترات مفتوحة للتعديل';
+  // القفل وفتحه للأدمن فقط (السيرفر يرفض أي دور آخر أيضاً)
+  const isAdmin = currentUserRole === 'admin';
+  document.querySelectorAll('.vault-lock-admin').forEach(x=>{ x.hidden = !isAdmin; });
+  const note = $('#vault-lock-admin-note');
+  if(note) note.hidden = isAdmin;
 }
 $('#btn-vault-lock')?.addEventListener('click', async ()=>{
+  if(currentUserRole !== 'admin'){ showToast('قفل الفترة المحاسبية للأدمن فقط'); return; }
   await withBtnLoading($('#btn-vault-lock'), async ()=>{
   const d = $('#vault-lock-date').value;
   if(!d){ showToast('اختر تاريخاً أولاً'); return; }
-  if(settings.vaultLockedThrough && d<=settings.vaultLockedThrough){ showToast('يجب أن يكون تاريخ القفل الجديد بعد تاريخ القفل الحالي'); return; }
-  if(!await customConfirm(`سيتم قفل كل الحركات المالية بتاريخ ${d} فأقل نهائياً بعد اعتماد قوائمها — لن يمكن إضافة أو تعديل أو حذف أي حركة ضمن هذه الفترة إلا بفتح القفل استثنائياً. متابعة؟`)) return;
-  snapshotState(`قفل الفترة المحاسبية حتى ${d}`);
-  settings.vaultLockedThrough = d;
-  await saveSettings();
+  const cur = vaultLockedThroughDate();
+  if(cur && d<=cur){ showToast('يجب أن يكون تاريخ القفل الجديد بعد تاريخ القفل الحالي'); return; }
+  if(!await customConfirm(`سيتم قفل كل الحركات المالية بتاريخ ${d} فأقل نهائياً بعد اعتماد قوائمها — لن يمكن إضافة أو تعديل أو حذف أي حركة ضمن هذه الفترة إلا بعد فتح القفل من الأدمن. متابعة؟`)) return;
+  try{ await putVaultLockToServer(d); }catch(e){ showToast(e.message || 'تعذّر حفظ القفل — تأكد من الاتصال بالسيرفر'); return; }
+  await saveSettings(); // نسخة محلية احتياطية للعمل بدون اتصال
   await logAudit('edit','الحركات المالية', `تم قفل الفترة المحاسبية حتى تاريخ ${d} — لا يمكن تعديل/حذف حركات هذه الفترة`);
   renderVaultLockStatus();
   showToast('تم قفل الفترة');
   });
 });
 $('#btn-vault-unlock')?.addEventListener('click', async ()=>{
+  if(currentUserRole !== 'admin'){ showToast('فتح القفل صلاحية للأدمن فقط'); return; }
   await withBtnLoading($('#btn-vault-unlock'), async ()=>{
-  if(!settings.vaultLockedThrough){ showToast('لا يوجد قفل حالياً'); return; }
-  if(!await customConfirm('فتح القفل صلاحية استثنائية تتيح تعديل/حذف حركات فترة سبق اعتماد قوائمها المالية — تُستخدم فقط لتصحيح خطأ موثّق. هل أنت متأكد؟')) return;
-  const oldLock = settings.vaultLockedThrough;
-  snapshotState(`فتح قفل الفترة المحاسبية (كانت مقفلة حتى ${oldLock})`);
-  settings.vaultLockedThrough = '';
+  const oldLock = vaultLockedThroughDate();
+  if(!oldLock){ showToast('لا يوجد قفل حالياً'); return; }
+  if(!await customConfirm('فتح القفل صلاحية استثنائية تتيح تعديل/حذف حركات فترة سبق اعتماد قوائمها المالية — تُستخدم فقط لتصحيح خطأ موثّق. متابعة؟')) return;
+  try{ await putVaultLockToServer(''); }catch(e){ showToast(e.message || 'تعذّر فتح القفل — تأكد من الاتصال بالسيرفر'); return; }
   await saveSettings();
   await logAudit('edit','الحركات المالية', `تم فتح قفل الفترة المحاسبية (كانت مقفلة حتى ${oldLock}) — صلاحية استثنائية`);
   renderVaultLockStatus();

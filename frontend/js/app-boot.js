@@ -121,6 +121,7 @@ async function backgroundSyncCheck(){
     if(!res.ok){ markOffline(); return; }
     const data = await res.json();
     markOnline();
+    if(typeof refreshVaultLockFromServer==='function') refreshVaultLockFromServer();
     // تحديث دوري لعداد "عمليات قيد الاعتماد" لدى الأدمن (كل دقيقتين) — لو ظهرت إضافات جديدة
     // من موظفي الاستقبال أثناء وجوده في أي شاشة، يظهر الإشعار في لوحة التحكم تلقائياً.
     if(currentUserRole==='admin' && typeof refreshPendingApprovals==='function') refreshPendingApprovals();
@@ -194,6 +195,7 @@ async function startApp(){
   }
   updateOfflineIndicator();
   clearTimeout(_loadWatchdog);
+  if(typeof refreshVaultLockFromServer==='function') refreshVaultLockFromServer();
   // إخفاء شاشة التحميل وإظهار الواجهة الرئيسية (#app-wrap) فوراً — قبل أي عملية رسم
   // أو أي خطوة إضافية، حتى لو فشلت إحدى هذه الخطوات لاحقاً بخطأ غير متوقع لا يبقى المستخدم
   // أمام شاشة سوداء/محمل طوال الوقت. الـ safeStep داخل renderAllViewsAfterLoad تحمي كل خطوة

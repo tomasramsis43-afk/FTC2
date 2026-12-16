@@ -280,6 +280,7 @@ module.exports = function createLocalApi(opts) {
   // ------------------------------------------------------------------
   // مطابقة RESTRICTED_STORAGE_KEYS في الخادم الأصلي: null ⇐ للأدمن فقط.
   const RESTRICTED_STORAGE_KEYS = {
+    vaultLock: null, // قفل الفترة المحاسبية — يُكتب عبر /api/vault-lock (أدمن فقط)
     users: null,
     zakatAdjustments: null,
     companyTransfers: 'companies',
@@ -537,6 +538,7 @@ module.exports = function createLocalApi(opts) {
   router.get('/api/storage-versions', requireAuth, (req, res) => {
     const versions = {};
     for (const [k, v] of Object.entries(db.kv)) {
+      if (k === 'vaultLock') continue; // يُقرأ عبر /api/vault-lock
       if (canSeeKeyVersion(req.auth.role, k)) versions[k] = v.version || 0;
     }
     res.json({ versions });
@@ -583,6 +585,27 @@ module.exports = function createLocalApi(opts) {
     saveKv();
     broadcast('kv:' + key, req.auth.username);
     res.json({ key, version: newVersion });
+  });
+
+  // قفل الفترة المحاسبية (نفس /api/vault-lock في الخادم الأصلي): قراءة للجميع، كتابة للأدمن فقط.
+  function readVaultLock() {
+    const entry = db.kv.vaultLock;
+    if (!entry || typeof entry.value !== 'string') return { through: '', version: entry ? entry.version : 0 };
+    try {
+      const v = JSON.parse(entry.value);
+      return { through: typeof v.through === 'string' ? v.through : '', by: v.by || '', at: v.at || 0, version: entry.version };
+    } catch (e) { return { through: '', version: entry.version }; }
+  }
+  router.get('/api/vault-lock', requireAuth, (req, res) => res.json(readVaultLock()));
+  router.put('/api/vault-lock', requireAuth, requireRole('admin'), (req, res) => {
+    const through = String((req.body && req.body.through) || '');
+    if (through && !/^\d{4}-\d{2}-\d{2}$/.test(through)) return res.status(400).json({ error: 'تاريخ القفل غير صحيح' });
+    const entry = db.kv.vaultLock;
+    const newVersion = (entry ? entry.version : 0) + 1;
+    db.kv.vaultLock = { value: JSON.stringify({ through, by: req.auth.username, at: Date.now() }), version: newVersion };
+    saveKv();
+    broadcast('kv:vaultLock', req.auth.username);
+    res.json({ through, by: req.auth.username, version: newVersion });
   });
 
   router.delete('/api/storage/:key', requireAuth, requireRole('admin'), (req, res) => {

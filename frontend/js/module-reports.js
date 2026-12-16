@@ -1384,6 +1384,7 @@ function renderAccounting(){
   if(!$('#view-accounting')) return;
   populateAccYearSelect();
   syncAccCustomRangeUI();
+  if(typeof renderVaultLockStatus==='function') renderVaultLockStatus();
   const { from, to, asOf } = accSelectedRange();
   $('#acc-period-label').textContent = `الفترة المعروضة: من ${formatDateDisplay(from)} إلى ${formatDateDisplay(to)}`;
   const bs = buildBalanceSheet(asOf);

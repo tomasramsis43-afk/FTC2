@@ -1245,8 +1245,13 @@ function destLabelToValue(l){
   if(v==='البنك') return 'bank';
   if(v==='الشبكة' || v==='شبكة المركز') return 'network';
   if(v==='شبكة المستوصف') return 'network2';
-  if(v==='الخزنة (كاش)' || v==='الخزنة' || v==='كاش') return 'vault';
-  return 'vault';
+  if(v==='الخزنة (كاش)' || v==='الخزنة' || v==='كاش' || v==='') return 'vault';
+  return ''; // اسم صندوق غير معروف — يُرفض الصف بدل تحويله للخزنة بصمت
+}
+/* بصمة حركة للاستيراد: نفس التاريخ والنوع والمبلغ والصندوق والطرف/التصنيف والملاحظة ⇐ صف مكرر */
+function vaultImportSig(t){
+  return [t.date, t.type, Math.round(num(t.amount)*100), t.destination||'vault',
+    String(t.clientId||t.manual||t.category||'').trim(), String(t.notes||'').trim()].join('|');
 }
 function txTypeLabelToValue(l){
   const v = String(l||'').trim();
@@ -1270,8 +1275,9 @@ $('#import-vaultexp-input')?.addEventListener('change', async e=>{
     const sheet = wb.Sheets[wb.SheetNames[0]];
     const json = XLSX.utils.sheet_to_json(sheet, {defval:''});
     snapshotState('استيراد حركات وارد وصادر من Excel');
-    let addedIn=0, addedOut=0, skipped=0;
+    let addedIn=0, addedOut=0, skipped=0, badDest=0, dupSkipped=0;
     const changedRows = [];
+    const existingSigs = new Set(vaultTx.map(vaultImportSig));
     const fxImportedTx = []; // الحركات المؤلفة من الملف لاسترجاعها لو رفض الحفظ
     for(const row of json){
       const amount = num(row['المبلغ']);
@@ -1280,11 +1286,20 @@ $('#import-vaultexp-input')?.addEventListener('change', async e=>{
       if(amount<=0 || !type){ skipped++; continue; }
       if(isDateLocked(date)){ skipped++; continue; } // تاريخ يقع ضمن فترة محاسبية مُقفلة — يُتخطى الصف
       const destination = destLabelToValue(row['الحساب/الوجهة']);
+      if(!destination){ skipped++; badDest++; continue; }
       const methodRaw2 = String(row['طريقة الدفع']||'').trim();
       const destCh = (settings.channels||[]).find(c=>c.dest===destination);
       const method = methodRaw2 ? canonicalizeChannelName(methodRaw2) : (destCh ? destCh.name : '');
       const notes = String(row['ملاحظات']||'').trim();
       const networkInvoice = (destination==='network'||destination==='network2') ? String(row['رقم فاتورة الشبكة']||'').trim() : '';
+      // استيراد نفس الملف مرتين (أو صف موجود أصلاً) كان يضاعف الحركات — نتخطى المكرر قبل حجز رقم تسلسلي
+      {
+        const rowClientId = String(row['رقم الهوية']||'').trim();
+        const rowClient = (type==='in' && rowClientId) ? clients.find(c=>c.clientId===rowClientId) : null;
+        const party = type==='in' ? (rowClient ? rowClientId : String(row['البيان/الجهة']||'').trim()) : String(row['التصنيف']||'').trim();
+        const preSig = vaultImportSig({ date, type, amount, destination, clientId: party, notes });
+        if(existingSigs.has(preSig)){ skipped++; dupSkipped++; continue; }
+      }
 
       let newTx;
       if(type==='in'){
@@ -1315,6 +1330,7 @@ $('#import-vaultexp-input')?.addEventListener('change', async e=>{
         addedOut++;
         changedRows.push({'التاريخ':date, 'نوع الحركة':'صادر', 'المبلغ':amount, 'الحساب/الوجهة':destLabel(destination), 'طريقة الدفع':method, 'التصنيف':category, 'اسم مستلم المبلغ':newTx.recipientName, 'رقم فاتورة الشبكة':networkInvoice, 'ملاحظات':notes});
       }
+      existingSigs.add(vaultImportSig(newTx));
       vaultTx.push(newTx);
       fxImportedTx.push(newTx);
     }
@@ -1329,7 +1345,7 @@ $('#import-vaultexp-input')?.addEventListener('change', async e=>{
     }else if(importedVaultSaved === 'queued'){
       showToast(`حُفظ الاستيراد محلياً (${addedIn} وارد، ${addedOut} صادر) — سيرفع للسيرفر تلقائياً عند اتصال الشبكة${skipped?`، ${skipped} تم تخطيه`:''}`);
     }else{
-      showToast(`تم الاستيراد: ${addedIn} حركة وارد، ${addedOut} حركة صادر${skipped?`، ${skipped} تم تخطيه`:''}`);
+      showToast(`تم الاستيراد: ${addedIn} حركة وارد، ${addedOut} حركة صادر${skipped?`، ${skipped} تم تخطيه`:''}${dupSkipped?` (منها ${dupSkipped} مكرر موجود مسبقاً)`:''}${badDest?` (و${badDest} اسم صندوق غير معروف — المسموح: الخزنة (كاش) / البنك / شبكة المركز / شبكة المستوصف)`:''}`);
     }
   }catch(err){
     showToast('تعذّرت قراءة الملف — تأكد من وجود أعمدة "المبلغ" و"نوع الحركة" على الأقل وأنه بصيغة Excel صحيحة');

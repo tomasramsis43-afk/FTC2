@@ -228,6 +228,44 @@ router.delete('/api/storage/:key', requireAuth, requireRole('admin'), async (req
   }
 });
 
+/* ---------------- قفل الفترة المحاسبية للحركات المالية ----------------
+   كان تاريخ القفل جزءاً من كتلة الإعدادات (settings) التي يحفظها أي مستخدم، فكان أي دور يملك
+   شاشة الحركات المالية يقدر يفتح القفل. الآن له مفتاح مستقل غير مشفّر (تاريخ فقط، بلا بيانات
+   حساسة) يقرأه الجميع ويكتبه الأدمن وحده، والواجهة تعتمده كمصدر الحقيقة الوحيد. */
+const VAULT_LOCK_KEY = 'vaultLock';
+function parseVaultLock(row) {
+  if (!row || typeof row.value !== 'string') return { through: '', version: row ? row.version : 0 };
+  try {
+    const v = JSON.parse(row.value);
+    return { through: typeof v.through === 'string' ? v.through : '', by: v.by || '', at: v.at || 0, version: row.version };
+  } catch (e) { return { through: '', version: row.version }; }
+}
+router.get('/api/vault-lock', requireAuth, async (req, res) => {
+  try {
+    res.json(parseVaultLock(await kvRepo.get(VAULT_LOCK_KEY)));
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: 'تعذّر جلب حالة القفل' });
+  }
+});
+router.put('/api/vault-lock', requireAuth, storageLimiter, requireRole('admin'), async (req, res) => {
+  const through = String((req.body && req.body.through) || '');
+  if (through && !/^\d{4}-\d{2}-\d{2}$/.test(through)) return res.status(400).json({ error: 'تاريخ القفل غير صحيح' });
+  try {
+    const current = await kvRepo.get(VAULT_LOCK_KEY);
+    const value = JSON.stringify({ through, by: req.user.username, at: Date.now() });
+    const up = await kvRepo.upsert(VAULT_LOCK_KEY, value, current ? current.version : 0, req.user.username);
+    if (!up.updated) return res.status(409).json({ error: 'تعارض: تغيّر القفل من جهاز آخر، أعد المحاولة' });
+    broadcastRecordChanged({ collection: 'kv:' + VAULT_LOCK_KEY, actorUsername: req.user.username });
+    notifyChange(through ? `قفل الفترة المحاسبية حتى ${through}` : 'فتح قفل الفترة المحاسبية',
+      `<p>المستخدم <b>${escHtmlSrv(req.user.username)}</b> ${through ? `قفل الفترة المحاسبية حتى <b>${escHtmlSrv(through)}</b>` : 'فتح قفل الفترة المحاسبية'} — ${new Date().toLocaleString('ar-EG')}</p>`);
+    res.json({ through, by: req.user.username, version: up.version });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: 'تعذّر حفظ القفل' });
+  }
+});
+
 router.get('/api/storage', requireAuth, async (req, res) => {
   const prefix = String(req.query.prefix || '').replace(/[%_\\]/g, '\\$&');
   try {
@@ -645,6 +683,7 @@ router.get('/api/storage-versions', requireAuth, async (req, res) => {
     const rows = await kvRepo.allVersions();
     const versions = {};
     rows.forEach(row => {
+      if (row.key === 'vaultLock') return; // يُقرأ عبر /api/vault-lock وليس ضمن مزامنة المفاتيح العامة
       if (row.key in RESTRICTED_STORAGE_KEYS) {
         const view = RESTRICTED_STORAGE_KEYS[row.key];
         const allowed = view === null ? req.user.role === 'admin' : roleCanAccessView(req.user.role, view);
