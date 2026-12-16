@@ -1,5 +1,8 @@
 /* i18n-en.js — Arabic→English UI dictionary used by i18n-dom.js (generated; numbers are normalized to {n}). */
-window.UX_I18N_EN = {"نظام إدارة العملاء":"Client & Course Management System",
+window.UX_I18N_EN = {"تحويل شركة":"Company transfer",
+"رسوم دورة":"Course fees",
+"إيراد آخر":"Other income",
+"نظام إدارة العملاء":"Client & Course Management System",
 "بديل رقمي لملف الإكسل — العملاء، الدورات، الحقائب، والمدفوعات":"A digital alternative to Excel — clients, courses, bags, and payments",
 "تسجيل الخروج":"Log out",
 "لوحة التحكم":"Dashboard",
