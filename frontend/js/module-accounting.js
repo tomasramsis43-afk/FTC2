@@ -11,8 +11,10 @@ function accountNormalBalance(t){ return (t==='asset'||t==='expense') ? 'debit' 
 function seedChartOfAccountsIfEmpty(){
   if(chartOfAccounts && chartOfAccounts.length) return;
   chartOfAccounts = [
-    {id:uid(), code:'1000', name:'النقدية (الخزنة)', type:'asset'},
+    {id:uid(), code:'1000', name:'الخزنة (كاش)', type:'asset'},
     {id:uid(), code:'1010', name:'البنك', type:'asset'},
+    {id:uid(), code:'1020', name:'شبكة المركز', type:'asset'},
+    {id:uid(), code:'1030', name:'شبكة المستوصف', type:'asset'},
     {id:uid(), code:'1100', name:'حسابات مدينة (ذمم العملاء)', type:'asset'},
     {id:uid(), code:'1200', name:'مخزون الحقائب التدريبية', type:'asset'},
     {id:uid(), code:'1500', name:'الأصول الثابتة', type:'asset'},
@@ -1042,9 +1044,9 @@ $('#btn-de-dedupe')?.addEventListener('click', ()=> withBtnLoading($('#btn-de-de
 function buildDELinesForPurchase(p){
   const expenseAcc = accountByCode('5000'), vatAcc = accountByCode('2100'), cashAcc = accountByCode('1000'), payableAcc = accountByCode('2000');
   if(!expenseAcc || !vatAcc || !cashAcc || !payableAcc) return null;
-  // الدفع من البنك يُقيَّد على حساب البنك 1010 بدل النقدية (الحركة المرتبطة بالفاتورة تحمل الوجهة)
+  // الدفع يُقيَّد على حساب الصندوق الذي خرج منه فعلاً (الحركة المرتبطة بالفاتورة تحمل الوجهة)
   const linkedVault = (p.vaultTxId && typeof vaultTx!=='undefined' && vaultTx) ? vaultTx.find(t=>t.id===p.vaultTxId) : null;
-  const payAcc = (linkedVault && linkedVault.destination==='bank') ? (accountByCode('1010') || cashAcc) : cashAcc;
+  const payAcc = linkedVault ? (accountByCode(cashBoxAccountCode(linkedVault.destination)) || cashAcc) : cashAcc;
   const lines = [{accountId:expenseAcc.id, debit:num(p.subtotal), credit:0}];
   if(num(p.taxAmount)>0) lines.push({accountId:vatAcc.id, debit:num(p.taxAmount), credit:0});
   const creditAcc = p.status==='paid' ? payAcc : payableAcc;
@@ -1376,9 +1378,15 @@ function buildAccountingAuditData(){
     'الفرق (مزدوج − تشغيل)': (op===null||op===undefined) ? '' : roundMoney(de-op),
     'ملاحظة': note
   });
-  const deCash = roundMoney(deAccountBalanceByCode('1000', asOf) + deAccountBalanceByCode('1010', asOf));
-  const opCash = roundMoney(['vault','bank','network','network2'].reduce((s,d)=> s + balanceOfAsOf(d, asOf), 0));
-  push('النقدية والبنك والشبكات', deCash, opCash, 'يجب أن يتطابقا بعد ترحيل كل الحركات');
+  // كل صندوق يُطابَق على حدة (الخزنة/البنك/شبكة المركز/شبكة المستوصف) ثم الإجمالي
+  let deCash = 0, opCash = 0;
+  CASH_BOX_ACCOUNTS.forEach(b=>{
+    const de = roundMoney(deAccountBalanceByCode(b.code, asOf));
+    const op = roundMoney(balanceOfAsOf(b.dest, asOf));
+    deCash += de; opCash += op;
+    push(`${b.name} (${b.code})`, de, op, 'يجب أن يتطابقا بعد ترحيل كل الحركات');
+  });
+  push('إجمالي الصناديق الأربعة', roundMoney(deCash), roundMoney(opCash), 'مجموع الخزنة والبنك والشبكتين');
 
   push('ذمم العملاء (1100)', roundMoney(-deAccountBalanceByCode('1100', asOf)), receivablesAsOf(asOf),
     'القيد المزدوج يستخدم القيمة الفعلية بالإيصال، والتشغيل يستخدم قيمة الدورة + الحقيبة − المدفوع');
@@ -1469,14 +1477,26 @@ function autoPostCourseInvoice(c){
    - صادر عادي → مدين مصروفات تشغيلية 5000 / دائن النقدية (أو 5200 إن كان تصنيفه حقائب).
    - مردود مبيعات → مدين إيرادات 4000 بصافي المبلغ + مدين ضريبة 2100 / دائن النقدية.
    - تمويل/سحب مخزون الحقائب (bagStockRef) → تحويل بين النقدية ومخزون الحقائب 1200 وليس مصروفاً.
-   - الوجهة: البنك → 1010، وأي وجهة أخرى (خزنة/شبكة/شبكة المستوصف) → 1000.
+   - الوجهة: كل صندوق بحسابه المستقل — الخزنة 1000، البنك 1010، شبكة المركز 1020، شبكة المستوصف 1030.
 
    لا تُرحَّل: حركة دفع فاتورة مشتريات (الفاتورة نفسها مُرحَّلة، وترحيل الدفع يضاعف المصروف)،
    والوجهة "أخرى" (خارج نقدية المركز)، والسجلات المعلّقة اعتماد الأدمن أو غير المسوّاة. */
 
 let _vaultDEFullLoadDone = false;
 
-/* يضمن وجود حساب البنك 1010 (دليل الحسابات في النسخ القديمة أُنشئ قبل إضافته). يرجع عدد التغييرات. */
+/* الصناديق الأربعة وحساب كل منها في دليل الحسابات */
+const CASH_BOX_ACCOUNTS = [
+  { dest:'vault',    code:'1000', name:'الخزنة (كاش)' },
+  { dest:'bank',     code:'1010', name:'البنك' },
+  { dest:'network',  code:'1020', name:'شبكة المركز' },
+  { dest:'network2', code:'1030', name:'شبكة المستوصف' },
+];
+function cashBoxAccountCode(dest){
+  const b = CASH_BOX_ACCOUNTS.find(x=>x.dest===(dest||'vault'));
+  return b ? b.code : '1000';
+}
+
+/* يضمن وجود حسابات الصناديق 1010/1020/1030 (دليل الحسابات في النسخ القديمة أُنشئ قبل إضافتها). يرجع عدد التغييرات. */
 function ensureAccountingAccounts(){
   let changed = 0;
   // حماية من نداء المزامنة قبل تحميل/تهيئة دليل الحسابات: نُنشئ الدليل الكامل بدل إضافة 1010 وحده
@@ -1484,12 +1504,14 @@ function ensureAccountingAccounts(){
     seedChartOfAccountsIfEmpty();
     changed += chartOfAccounts.length;
   }
-  if(!chartOfAccounts.some(a=>a.code==='1010')){
-    chartOfAccounts.push({id:uid(), code:'1010', name:'البنك', type:'asset'});
-    changed++;
-  }
+  CASH_BOX_ACCOUNTS.forEach(b=>{
+    if(!chartOfAccounts.some(a=>a.code===b.code)){
+      chartOfAccounts.push({id:uid(), code:b.code, name:b.name, type:'asset'});
+      changed++;
+    }
+  });
   const cash = chartOfAccounts.find(a=>a.code==='1000');
-  if(cash && cash.name==='النقدية والبنوك'){ cash.name = 'النقدية (الخزنة)'; changed++; }
+  if(cash && (cash.name==='النقدية والبنوك' || cash.name==='النقدية (الخزنة)')){ cash.name = 'الخزنة (كاش)'; changed++; }
   return changed;
 }
 
@@ -1507,7 +1529,12 @@ function vaultTxDoubleEntryBlocked(t, purchaseVaultIds){
 }
 
 function vaultCashAccount(t){
-  return ((t.destination||'vault')==='bank' ? accountByCode('1010') : null) || accountByCode('1000');
+  return accountByCode(cashBoxAccountCode(t && t.destination)) || accountByCode('1000');
+}
+/* هل يستخدم القيد حساب الصندوق الصحيح؟ (القيود القديمة رُحّلت الشبكتين على الخزنة 1000) */
+function vaultDEUsesBoxAccount(e, t){
+  const acc = vaultCashAccount(t);
+  return !acc || (e.lines||[]).some(l=>l.accountId===acc.id);
 }
 
 function buildDELinesForVaultTx(t){
@@ -1596,7 +1623,7 @@ function syncVaultTxDoubleEntries(){
   journalDE = journalDE.filter(e=>{
     if(!e.sourceVaultId) return true;
     const t = live.get(e.sourceVaultId);
-    const stale = !t || t.deletedAt || vaultTxDoubleEntryBlocked(t, purchaseVaultIds) || e.vaultSig !== vaultTxDESignature(t);
+    const stale = !t || t.deletedAt || vaultTxDoubleEntryBlocked(t, purchaseVaultIds) || e.vaultSig !== vaultTxDESignature(t) || !vaultDEUsesBoxAccount(e, t);
     if(stale){ removed++; return false; }
     return true;
   });

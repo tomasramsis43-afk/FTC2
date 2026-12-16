@@ -469,3 +469,12 @@ nav.tabs.collapsed button[data-view] .nav-badge.is-muted { background: #5b6b8c !
    اسم عميل مكان «الاسم». الرأس الآن فوق كل الصفوف، ورأس العمود الثابت فوق الجميع. */
 .table-scroll thead th { z-index: 4; }
 .table-scroll thead th.sticky-col { z-index: 6; }
+
+/* الصناديق الأربعة في المحاسبة/الحقائب: لون مميز لكل صندوق */
+.card .v.navy { color: var(--brand-primary, #2f6bff); }
+.card .v.purple { color: #8b5cf6; }
+.acc-box-card { border-top: 3px solid transparent; }
+.acc-box-card.acc-box-vault { border-top-color: var(--brand-secondary, #6d5efc); }
+.acc-box-card.acc-box-bank { border-top-color: #0f9f8a; }
+.acc-box-card.acc-box-network { border-top-color: var(--brand-primary, #2f6bff); }
+.acc-box-card.acc-box-network2 { border-top-color: #8b5cf6; }

@@ -1124,6 +1124,15 @@
         <div class="field"><label data-i18n="thChannel">طريقة الدفع</label>
           <select id="bs-method"><option value="نقدي">نقدي</option><option value="بطاقة / شبكة (مدى)">بطاقة / شبكة (مدى)</option><option value="تحويل بنكي">تحويل بنكي</option></select>
         </div>
+        <div class="field"><label>الصندوق (يُخصم منه الإيداع / يُضاف له السحب)</label>
+          <select id="bs-box">
+            <option value="vault">الخزنة (كاش)</option>
+            <option value="bank">البنك</option>
+            <option value="network">شبكة المركز</option>
+            <option value="network2">شبكة المستوصف</option>
+            <option value="">بدون — لا يُرحَّل لأي صندوق</option>
+          </select>
+        </div>
         <div class="field full"><label>ملاحظات / رقم الفاتورة</label><input type="text" id="bs-notes"></div>
       </div>
       <button class="btn btn-primary btn-sm" id="btn-add-stock">تسجيل العملية</button>
@@ -1131,6 +1140,11 @@
     </div>
 
     <div class="grid-cards" id="bag-cards"></div>
+    <div class="panel">
+      <h3 style="margin:0 0 4px;">تمويل الحقائب حسب الصندوق</h3>
+      <p class="hint-info" style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px;">كم خرج من كل صندوق لتمويل مخزون الحقائب، وكم رجع له من السحب — كل صندوق منفصل.</p>
+      <div class="grid-cards" id="bag-box-cards" style="margin:0;"></div>
+    </div>
 
     <div class="panel">
       <h3>توزيع مصروف الحقائب حسب طريقة الدفع</h3>
@@ -1922,6 +1936,12 @@
 
     <div class="grid-cards" id="acc-summary-cards"></div>
 
+    <div class="panel" style="border-right:4px solid var(--gold);">
+      <h3 style="margin:0 0 4px;">الصناديق — كل صندوق منفصل</h3>
+      <p class="hint-info" style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px;">رصيد كل صندوق حتى نهاية الفترة المحددة، وحركته خلال الفترة، ومطابقته مع حسابه المستقل في دليل الحسابات (الخزنة 1000 · البنك 1010 · شبكة المركز 1020 · شبكة المستوصف 1030).</p>
+      <div class="grid-cards" id="acc-box-cards" style="margin:0;"></div>
+    </div>
+
     <div class="panel" style="border-right:4px solid var(--teal);">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:6px;">
         <h3 style="margin:0;">قائمة الدخل (الأرباح والخسائر)</h3>
@@ -2620,7 +2640,7 @@
     </div>
     <div class="panel">
       <h3>ربط عمليات مخزون الحقائب بالحركات المالية</h3>
-      <div class="hint hint-info">عند التفعيل: أي عملية إيداع/سحب جديدة في "مخزون الحقائب" (بطريقة دفع كاش) تُنشئ تلقائياً حركة مقابلة في "الحركات المالية"، وحذف عملية الحقيبة يحذف حركتها المالية المرتبطة. عند الإلغاء: العمليات الجديدة لن تُنشئ أي حركة مالية، لكن الحركات القديمة المرتبطة بعمليات سابقة تبقى كما هي ولا تتأثر.</div>
+      <div class="hint hint-info">عند التفعيل: أي عملية إيداع/سحب جديدة في "مخزون الحقائب" تُنشئ تلقائياً حركة مقابلة في "الحركات المالية" على الصندوق المختار لها (الخزنة / البنك / شبكة المركز / شبكة المستوصف — يُقترح تلقائياً من طريقة الدفع)، وحذف عملية الحقيبة يحذف حركتها المالية المرتبطة. عند الإلغاء: العمليات الجديدة لن تُنشئ أي حركة مالية، لكن الحركات القديمة المرتبطة بعمليات سابقة تبقى كما هي ولا تتأثر.</div>
       <div class="addrow" style="max-width:340px; align-items:center;">
         <span id="bagfinancelink-status" style="font-weight: 700; font-size: 13.5px; color: var(--success, #047857);">✅ الربط مُفعَّل حالياً</span>
         <button class="btn btn-danger btn-sm" id="btn-toggle-bagfinancelink">إلغاء الربط</button>

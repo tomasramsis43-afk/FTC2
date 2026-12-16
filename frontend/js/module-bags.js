@@ -125,6 +125,69 @@ $('#btn-toggle-bagfinancelink')?.addEventListener('click', async ()=>{
 
   });});
 
+/* ── الصناديق الأربعة: كل عملية تمويل/سحب للحقائب تُرحَّل لصندوقها المستقل ── */
+const BAG_BOXES = [
+  { dest:'vault',    name:'الخزنة (كاش)',  color:'gold' },
+  { dest:'bank',     name:'البنك',         color:'teal' },
+  { dest:'network',  name:'شبكة المركز',   color:'navy' },
+  { dest:'network2', name:'شبكة المستوصف', color:'purple' },
+];
+function bagBoxLabel(box){ const b = BAG_BOXES.find(x=>x.dest===box); return b ? b.name : 'بدون صندوق'; }
+// الصندوق الافتراضي لطريقة الدفع: وجهة طريقة الدفع في الإعدادات (والأسماء القديمة للكاش → الخزنة)
+function bagBoxForMethod(method){
+  const m = String(method||'').trim();
+  if(['سحب نقدي','كاش مباشر','إيداع كاش في الحساب البنكي'].includes(m)) return 'vault';
+  const ch = (settings.channels||[]).find(c=>c.name===m);
+  const dest = ch ? ch.dest : '';
+  return BAG_BOXES.some(b=>b.dest===dest) ? dest : '';
+}
+// صندوق عملية قديمة لم يُحفظ لها صندوق: من الحركة المالية المرتبطة بها إن وُجدت
+function bagBoxOf(entry){
+  if(!entry) return '';
+  if(Object.prototype.hasOwnProperty.call(entry, 'box')) return entry.box || '';
+  const linked = vaultTx.find(t=>t.bagStockRef===entry.id && !t.deletedAt);
+  return linked ? (linked.destination||'vault') : '';
+}
+function buildBagBoxTx(entry, box){
+  const isW = entry.type==='withdraw';
+  const label = bagBoxLabel(box);
+  const extra = entry.notes ? ' — '+entry.notes : '';
+  return {
+    id: uid(), seq: allocVaultSeq(box), createdAt: Date.now(),
+    type: isW ? 'in' : 'out', date: entry.date, amount: entry.amount, method: entry.method,
+    notes: isW ? `سحب من حساب تمويل مخزون الحقائب إلى ${label}${extra}` : `تمويل مخزون الحقائب من ${label} (${entry.method||'—'})${extra}`,
+    clientId: '', clientName: '', manual: isW ? 'سحب من مخزون الحقائب' : '',
+    category: isW ? 'تمويل مخزون الحقائب (سحب)' : 'تمويل مخزون الحقائب (إيداع)',
+    destination: box, networkInvoice: '',
+    bagStockRef: entry.id
+  };
+}
+function syncBagBoxFromMethod(force){
+  const boxEl = $('#bs-box');
+  if(!boxEl || (!force && boxEl.dataset.touched==='1')) return;
+  boxEl.value = bagBoxForMethod($('#bs-method')?.value);
+}
+$('#bs-method')?.addEventListener('change', ()=>{ const b=$('#bs-box'); if(b) b.dataset.touched=''; syncBagBoxFromMethod(true); });
+$('#bs-box')?.addEventListener('change', ()=>{ const b=$('#bs-box'); if(b) b.dataset.touched='1'; });
+
+function renderBagBoxCards(){
+  const el = $('#bag-box-cards');
+  if(!el) return;
+  const live = vaultTx.filter(t=>t.bagStockRef && !t.deletedAt);
+  el.innerHTML = BAG_BOXES.map(b=>{
+    const rows = live.filter(t=>(t.destination||'vault')===b.dest);
+    const out = rows.filter(t=>t.type==='out').reduce((s,t)=>s+num(t.amount),0);
+    const back = rows.filter(t=>t.type==='in').reduce((s,t)=>s+num(t.amount),0);
+    return `<div class="card acc-box-card acc-box-${b.dest}">
+      <div class="k">${escapeHtml(b.name)}</div>
+      <div class="v ${b.color}">${fmt(out - back)}</div>
+      <div style="font-size:11.5px; color:var(--text-muted); margin-top:4px; line-height:1.7;">
+        خرج للتمويل: <b class="mono">${fmt(out)}</b><br>رجع من السحب: <b class="mono">${fmt(back)}</b> · ${rows.length} عملية
+      </div>
+    </div>`;
+  }).join('');
+}
+
 function renderBags(){
   $('#set-bagprice').value = settings.bagPrice;
   renderBagFinanceLinkToggle();
@@ -137,7 +200,9 @@ function renderBags(){
     populateSelect($('#bs-method'), settings.channels.map(c=>c.name), false);
     if(settings.channels.some(c=>c.name===bsMethodVal)) $('#bs-method').value = bsMethodVal;
     else { const vaultCh = settings.channels.find(c=>c.dest==='vault'); $('#bs-method').value = vaultCh ? vaultCh.name : settings.channels[0]?.name || ''; }
+    if(!editingBagStockId) syncBagBoxFromMethod(false);
   }
+  renderBagBoxCards();
 
   const pendingBuy = clients.filter(c=>c.bagSource==='buy' && c.bagStatus!=='purchased' && !c.suspended);
   const purchasedBuy = clients.filter(c=>c.bagSource==='buy' && c.bagStatus==='purchased' && !c.suspended);
@@ -470,6 +535,7 @@ function openBagStockEdit(id){
     if(settings.channels.some(c=>c.name===bsEditVal)) $('#bs-method').value = bsEditVal;
     else { const vaultCh = settings.channels.find(c=>c.dest==='vault'); $('#bs-method').value = vaultCh ? vaultCh.name : settings.channels[0]?.name || ''; }
   }
+  if($('#bs-box')){ $('#bs-box').value = bagBoxOf(entry); $('#bs-box').dataset.touched = '1'; }
   $('#bs-notes').value = entry.notes || '';
   $('#btn-add-stock').textContent = 'حفظ التعديل';
   $('#btn-cancel-edit-stock').style.display = '';
@@ -478,6 +544,7 @@ function openBagStockEdit(id){
 function cancelBagStockEdit(){
   editingBagStockId = null;
   $('#bs-amount').value=''; $('#bs-qty').value=''; $('#bs-notes').value='';
+  if($('#bs-box')){ $('#bs-box').dataset.touched = ''; syncBagBoxFromMethod(true); }
   $('#btn-add-stock').textContent = 'تسجيل العملية';
   $('#btn-cancel-edit-stock').style.display = 'none';
 }
@@ -490,6 +557,7 @@ $('#btn-add-stock')?.addEventListener('click', async ()=>{
   if(amount<=0){ showToast('أدخل مبلغاً صحيحاً'); return; }
   const price = num(settings.bagPrice) || DEFAULT_SETTINGS.bagPrice;
   const method = $('#bs-method').value;
+  const box = $('#bs-box') ? String($('#bs-box').value||'') : bagBoxForMethod(method);
   const date = $('#bs-date').value || todayISO();
   const notes = $('#bs-notes').value.trim();
   const isEditing = !!editingBagStockId;
@@ -527,7 +595,7 @@ $('#btn-add-stock')?.addEventListener('click', async ()=>{
   }
   if(isEditing){
     snapshotState(`تعديل عملية في سجل تمويل مخزون الحقائب: ${fmt(amount)} ﷼`);
-    bagStock[bagIdx] = { ...bagStock[bagIdx], type, date, amount, method, notes, manualQty };
+    bagStock[bagIdx] = { ...bagStock[bagIdx], type, date, amount, method, notes, manualQty, box };
     addedEntry = bagStock[bagIdx];
   }else{
     snapshotState(type==='withdraw' ? `سحب مبلغ من حساب الحقائب: ${fmt(amount)}` : `إيداع مبلغ في حساب الحقائب: ${fmt(amount)}`);
@@ -539,7 +607,8 @@ $('#btn-add-stock')?.addEventListener('click', async ()=>{
       amount,
       method,
       notes,
-      manualQty
+      manualQty,
+      box
     });
     addedEntry = bagStock[bagStock.length-1];
   }
@@ -579,57 +648,26 @@ $('#btn-add-stock')?.addEventListener('click', async ()=>{
   let vaultLinkedResult = true;
   if(type==='withdraw'){
     await logAudit('edit','مخزون الحقائب', `${isEditing?'تم تعديل عملية سحب لتصبح':'تم سحب'} ${fmt(amount)} ﷼ من حساب تمويل الحقائب، ما أدى إلى خصم ${Math.abs(addedEntry.qty)} حقيبة من المخزون (الرصيد المتبقي: ${fmt(settings.bagFundBalance)})`);
-    // تُرحَّل الحركة إلى "الحركات المالية" كإضافة (وارد) لرصيد الخزنة (كاش) فقط إذا كان السحب "سحب نقدي"
-    // (أي أن المبلغ خرج من حساب تمويل الحقائب وعاد كاشاً فعلياً للخزنة). أي طريقة سحب أخرى (سحب من الحساب
-    // البنكي مثلاً) لا تُرحَّل لأن المبلغ لم يدخل فعلياً لرصيد الخزنة النقدي.
-    if(method==='سحب نقدي' && settings.bagFinanceLinkEnabled!==false){
-      const cashInTx = {
-        id: uid(), seq: allocVaultSeq('vault'), createdAt: Date.now(),
-        type: 'in', date, amount, method,
-        notes: `سحب نقدي من حساب تمويل مخزون الحقائب${notes ? ' — '+notes : ''}`,
-        clientId: '', clientName: '', manual: 'سحب نقدي من مخزون الحقائب',
-        category: 'تمويل مخزون الحقائب (سحب نقدي)', destination: 'vault', networkInvoice: '',
-        bagStockRef: addedEntry.id
-      };
-      vaultTx.push(cashInTx);
-      const cashInSaved = await saveVaultTx();
-      await saveSettings();
-      if(cashInSaved === true || cashInSaved === 'queued'){
-        vaultLinkedResult = cashInSaved;
-        await logAudit('add','الحركات المالية', `تمت إضافة حركة وارد رقم تسلسلي #${cashInTx.seq}: إضافة ${fmt(amount)} ﷼ لرصيد الخزنة (كاش) من سحب نقدي من حساب تمويل مخزون الحقائب`);
-      }else{
-        vaultTx = vaultTx.filter(t=>t.id!==cashInTx.id); bumpVaultVersion();
-        vaultLinkedResult = 'rejected';
-      }
-    }
   }else{
     if(addedEntry.qty>0){
       await logAudit(isEditing?'edit':'add','مخزون الحقائب', `${isEditing?'تم تعديل عملية إيداع، وأصبحت تضيف':'تمت إضافة'} ${addedEntry.qty} حقيبة للمخزون من إيداع ${fmt(amount)} ﷼ (الرصيد المتبقي: ${fmt(settings.bagFundBalance)})`);
     }else{
       await logAudit(isEditing?'edit':'add','مخزون الحقائب', `${isEditing?'تم تعديل عملية إيداع، وأصبح':'تم تسجيل'} إيداع ${fmt(amount)} ﷼ لحساب الحقائب — لم يكتمل بعد لشراء حقيبة كاملة (الرصيد الحالي: ${fmt(settings.bagFundBalance)})`);
     }
-    // تُرحَّل الحركة إلى "الحركات المالية" كخصم من رصيد الخزنة (كاش) إذا كان الإيداع "كاش في الحساب البنكي"
-    // أو "كاش مباشر" (أي أن المبلغ كان كاشاً خرج فعلياً من الخزنة). أي طريقة دفع أخرى (تحويل بنكي، دعم شركاء
-    // أو غيرها) لا تُرحَّل لأن المبلغ لم يخرج فعلياً من رصيد الخزنة النقدي.
-    if((method==='إيداع كاش في الحساب البنكي' || method==='كاش مباشر') && settings.bagFinanceLinkEnabled!==false){
-      const cashOutTx = {
-        id: uid(), seq: allocVaultSeq('vault'), createdAt: Date.now(),
-        type: 'out', date, amount, method,
-        notes: `إيداع نقدي (${method}) لتمويل مخزون الحقائب${notes ? ' — '+notes : ''}`,
-        clientId: '', clientName: '', manual: '',
-        category: 'تمويل مخزون الحقائب (إيداع كاش بالبنك)', destination: 'vault', networkInvoice: '',
-        bagStockRef: addedEntry.id
-      };
-      vaultTx.push(cashOutTx);
-      const cashOutSaved = await saveVaultTx();
-      await saveSettings();
-      if(cashOutSaved === true || cashOutSaved === 'queued'){
-        vaultLinkedResult = cashOutSaved;
-        await logAudit('add','الحركات المالية', `تمت إضافة حركة صادر رقم تسلسلي #${cashOutTx.seq}: خصم ${fmt(amount)} ﷼ من رصيد الخزنة (كاش) مقابل تمويل مخزون الحقائب (${method})`);
-      }else{
-        vaultTx = vaultTx.filter(t=>t.id!==cashOutTx.id); bumpVaultVersion();
-        vaultLinkedResult = 'rejected';
-      }
+  }
+  // ترحيل العملية لصندوقها: الإيداع (تمويل) يُخصم من الصندوق المختار، والسحب يُضاف إليه.
+  // «بدون» أو إيقاف الربط من الإعدادات = لا تُرحَّل حركة مالية.
+  if(box && settings.bagFinanceLinkEnabled!==false){
+    const boxTx = buildBagBoxTx(addedEntry, box);
+    vaultTx.push(boxTx);
+    const boxSaved = await saveVaultTx();
+    await saveSettings();
+    if(boxSaved === true || boxSaved === 'queued'){
+      vaultLinkedResult = boxSaved;
+      await logAudit('add','الحركات المالية', `تمت إضافة حركة ${boxTx.type==='in'?'وارد':'صادر'} رقم تسلسلي #${boxTx.seq} في ${bagBoxLabel(box)}: ${boxTx.type==='in'?'إضافة':'خصم'} ${fmt(amount)} ﷼ ${boxTx.type==='in'?'من سحب':'لتمويل'} مخزون الحقائب (${method})`);
+    }else{
+      vaultTx = vaultTx.filter(t=>t.id!==boxTx.id); bumpVaultVersion();
+      vaultLinkedResult = 'rejected';
     }
   }
   const wasEditing = isEditing;
@@ -765,12 +803,11 @@ $('#btn-bagfund-bulk-save')?.addEventListener('click', async ()=>{
   const pushedBagIds = [];
   const vaultLinkItems = [];
   for(const {date, type, amount, method, notes, manualQty} of items){
-    const entry = { id: uid(), createdAt: Date.now(), createdBy: currentUser, type, date, amount, method, notes, manualQty };
+    const box = bagBoxForMethod(method);
+    const entry = { id: uid(), createdAt: Date.now(), createdBy: currentUser, type, date, amount, method, notes, manualQty, box };
     bagStock.push(entry);
     pushedBagIds.push(entry.id);
-    const needsVaultLink = (type==='withdraw' && method==='سحب نقدي')
-      || (type!=='withdraw' && (method==='إيداع كاش في الحساب البنكي' || method==='كاش مباشر'));
-    if(needsVaultLink && settings.bagFinanceLinkEnabled!==false) vaultLinkItems.push({entry, date, type, amount, method, notes});
+    if(box && settings.bagFinanceLinkEnabled!==false) vaultLinkItems.push({entry, box});
   }
   recalcBagFundLedger();
   // حفظ دفعة واحدة في النهاية بدل حفظ سطر-بسطر داخل الحلقة (N طلبات سابقة لكل صف على حدة)،
@@ -783,28 +820,9 @@ $('#btn-bagfund-bulk-save')?.addEventListener('click', async ()=>{
     return;
   }
   const pushedVaultIds = [];
-  vaultLinkItems.forEach(({entry, date, type, amount, method, notes})=>{
-    if(type==='withdraw'){
-      const cashInTx = {
-        id: uid(), seq: allocVaultSeq('vault'), createdAt: Date.now(),
-        type: 'in', date, amount, method,
-        notes: `سحب نقدي من حساب تمويل مخزون الحقائب${notes ? ' — '+notes : ''}`,
-        clientId: '', clientName: '', manual: 'سحب نقدي من مخزون الحقائب',
-        category: 'تمويل مخزون الحقائب (سحب نقدي)', destination: 'vault', networkInvoice: '',
-        bagStockRef: entry.id
-      };
-      vaultTx.push(cashInTx); pushedVaultIds.push(cashInTx.id);
-    }else{
-      const cashOutTx = {
-        id: uid(), seq: allocVaultSeq('vault'), createdAt: Date.now(),
-        type: 'out', date, amount, method,
-        notes: `إيداع نقدي (${method}) لتمويل مخزون الحقائب${notes ? ' — '+notes : ''}`,
-        clientId: '', clientName: '', manual: '',
-        category: 'تمويل مخزون الحقائب (إيداع كاش بالبنك)', destination: 'vault', networkInvoice: '',
-        bagStockRef: entry.id
-      };
-      vaultTx.push(cashOutTx); pushedVaultIds.push(cashOutTx.id);
-    }
+  vaultLinkItems.forEach(({entry, box})=>{
+    const boxTx = buildBagBoxTx(entry, box);
+    vaultTx.push(boxTx); pushedVaultIds.push(boxTx.id);
   });
   const bulkVaultSaved = vaultLinkItems.length ? await saveVaultTx() : true;
   if(bulkVaultSaved !== true && bulkVaultSaved !== 'queued'){
