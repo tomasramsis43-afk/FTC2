@@ -2276,3 +2276,112 @@ function receiptsAutoInit() {
   }, true);
 })();
 
+
+/* ─────────── طباعة إيصال الدورة تلقائياً بعد «إلحاق متدرب بدورة» ───────────
+   يُستدعى بعد نجاح الإلحاق وتحديث بيانات العميل من أركان (رقم الفاتورة الجديد).
+   على سطح المكتب: يحمّل الإيصال (من الجهاز أو أركان) ثم يطبعه مباشرةً على الطابعة
+   الافتراضية بإعدادات الورق المحفوظة. على الويب: يفتح الإيصال لطباعته يدوياً. */
+const RECEIPT_ATTACH_PRINT_KEY = 'ftc2.attach.autoPrint';
+function receiptsAttachAutoPrintEnabled() {
+  try { return localStorage.getItem(RECEIPT_ATTACH_PRINT_KEY) !== '0'; } catch (e) { return true; }
+}
+function receiptsSetAttachAutoPrint(on) {
+  try { localStorage.setItem(RECEIPT_ATTACH_PRINT_KEY, on ? '1' : '0'); } catch (e) {}
+}
+
+async function receiptsPrintAfterAttach(clientRecordId) {
+  const base = (Array.isArray(clients) ? clients : []).find(c => String(c.id) === String(clientRecordId));
+  if (!base) return { ok: false, error: 'العميل غير موجود' };
+  const invoice = String(base.invoice || '').trim();
+  if (!invoice) {
+    receiptToast('تم الإلحاق، لكن رقم فاتورة الدورة لم يظهر بعد في أركان — اطبع الإيصال لاحقاً من كرت العميل', 'info', 7000);
+    return { ok: false, error: 'no-invoice' };
+  }
+  const api = receiptDesktopApi();
+  if (!api || typeof api.printReceiptBatch !== 'function') {
+    // الويب: نفتح الإيصال في تبويب ليطبعه المستخدم
+    await receiptsOpenViewer(base.id, invoice, 'course');
+    return { ok: true, opened: true };
+  }
+  const loading = receiptToast('⏳ جارٍ تجهيز الإيصال ' + invoice + ' للطباعة...', 'info', 0);
+  try {
+    await receiptsLoadIndex(true);
+    const client = Object.assign({}, base, { invoice, kind: 'course' });
+    const job = receiptsEnqueue(client, { source: 'click', priority: true, ignorePause: true });
+    if (job.reason === 'no-client-id') throw new Error('لا يوجد رقم هوية لهذا العميل');
+    if (job.reason === 'no-invoice') throw new Error('لا يوجد رقم فاتورة لهذا العميل');
+    const entry = await job.promise;
+    if (!entry) throw new Error('لم يُحمَّل الإيصال من أركان');
+    const res = await api.printReceiptBatch({
+      items: [{ invoiceNo: entry.invoiceNo || invoice, clientId: entry.clientId || client.clientId, clientRecordId: base.id, name: base.name || '', kind: 'course' }],
+      deviceName: '',
+      copies: 1,
+      printOptions: receiptsPrintSettings(),
+    });
+    if (res && res.ok && Number(res.printed) > 0) {
+      receiptToast('🖨️ تم إرسال إيصال ' + invoice + ' للطباعة', 'success', 5000);
+      return { ok: true };
+    }
+    const why = (res && (res.error || (res.failed && res.failed[0] && res.failed[0].error) || (res.missing && res.missing.length && 'الإيصال غير موجود على الجهاز'))) || 'خطأ غير معروف';
+    throw new Error(why);
+  } catch (e) {
+    receiptToast('تم الإلحاق، لكن تعذّرت طباعة الإيصال: ' + String(e.message || e).slice(0, 140), 'error', 7000);
+    return { ok: false, error: String(e.message || e) };
+  } finally {
+    try { loading && loading.close && loading.close(); } catch (e) {}
+  }
+}
+
+/* طباعة الفاتورة التي التقطها الوكيل من شاشة أركان بعد حفظ الإلحاق مباشرةً:
+   تُحفظ على الجهاز (لتظهر في سجل الإيصالات) ثم تُرسل للطابعة الافتراضية بلا نافذة. */
+async function receiptsPrintCapturedInvoice(clientRecordId, receipt) {
+  const base = (Array.isArray(clients) ? clients : []).find(c => String(c.id) === String(clientRecordId));
+  if (!base || !receipt || !receipt.base64) return { ok: false, error: 'no-receipt' };
+  const invoiceNo = String(receipt.invoiceNo || '').trim();
+  const api = receiptDesktopApi();
+  const mime = receipt.mime || 'application/pdf';
+  if (!api || typeof api.saveReceipt !== 'function' || typeof api.printReceiptBatch !== 'function') {
+    // الويب: نفتح الفاتورة في تبويب جديد ونستدعي الطباعة
+    try {
+      const bin = atob(receipt.base64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+      const w = window.open(url, '_blank');
+      if (w) { try { w.addEventListener('load', () => { try { w.print(); } catch (e) {} }); } catch (e) {} }
+      setTimeout(() => URL.revokeObjectURL(url), 120000);
+      return { ok: !!w, opened: true };
+    } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  }
+  if (!invoiceNo) return { ok: false, error: 'no-invoice-no' };
+  try {
+    const saved = await api.saveReceipt({
+      clientId: base.clientId,
+      clientName: base.name || '',
+      clientRecordId: base.id || '',
+      invoiceNo,
+      kind: 'course',
+      courseNumber: receipt.courseNumber || base.courseNumber || '',
+      date: receipt.date || '',
+      mime,
+      base64: receipt.base64,
+      ext: receipt.ext || (mime === 'image/png' ? 'png' : 'pdf'),
+    });
+    if (!saved || !saved.ok) throw new Error((saved && saved.error) || 'تعذّر حفظ الإيصال على الجهاز');
+    try { await receiptsLoadIndex(true); } catch (e) {}
+    const res = await api.printReceiptBatch({
+      items: [{ invoiceNo, clientId: base.clientId, clientRecordId: base.id, name: base.name || '', kind: 'course' }],
+      deviceName: '',
+      copies: 1,
+      printOptions: receiptsPrintSettings(),
+    });
+    if (res && res.ok && Number(res.printed) > 0) {
+      receiptToast('🖨️ تم إرسال فاتورة ' + invoiceNo + ' للطباعة', 'success', 5000);
+      return { ok: true };
+    }
+    throw new Error((res && (res.error || (res.failed && res.failed[0] && res.failed[0].error))) || 'تعذّرت الطباعة');
+  } catch (e) {
+    console.warn('طباعة فاتورة الإلحاق الملتقطة فشلت — سيُجرَّب تنزيلها من أركان', e);
+    return { ok: false, error: String(e.message || e) };
+  }
+}

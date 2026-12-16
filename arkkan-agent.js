@@ -747,7 +747,7 @@ const PAYMENT_NATURE_LABELS = {
 async function _attachWaitUntil(fn, budgetMs, intervalMs = 300) {
   const t0 = Date.now();
   while (Date.now() - t0 < budgetMs) {
-    try { if (await fn()) return true; } catch (e) {}
+    try { const v = await fn(); if (v) return v; } catch (e) {}
     await wait(intervalMs);
   }
   return false;
@@ -770,17 +770,19 @@ function _attachDigits(v) {
     .replace(/[\u06F0-\u06F9]/g, d => String(d.charCodeAt(0) - 0x06F0));
 }
 
-async function _attachStudentToCourseOnce({ clientId, refNum, courseNumber, paymentType, creds, dryRun }) {
+async function _attachStudentToCourseOnce({ clientId, refNum, courseNumber, paymentType, creds, dryRun, captureReceipt }) {
+  const wantReceipt = captureReceipt !== false;
   const user = String((creds && creds.user) || '').trim();
   const pass = String((creds && creds.pass) || '');
   if (!user || !pass) throw new Error('ضع بيانات حساب منصة إدارة النظام في تبويب «مزامنة أركان» أولاً');
 
   const id = String(clientId || '').trim();
   const ref = String(refNum || '').trim();
-  const course = String(courseNumber || '').trim().toUpperCase();
+  let course = String(courseNumber || '').trim().toUpperCase();
   const pay = String(paymentType || '1').trim();
   if (!id) throw new Error('لا يوجد رقم هوية لهذا المتدرب');
-  if (!course) throw new Error('اكتب رقم الدورة (مثال: FHD1040)');
+  // رقم الدورة اختياري: إن تُرك فارغاً نختار أول دورة ظاهرة في «قائمة البيانات».
+  const autoPick = !course;
 
   const result = {
     ok: false, dryRun: !!dryRun, clientId: id, courseNumber: course,
@@ -849,7 +851,8 @@ async function _attachStudentToCourseOnce({ clientId, refNum, courseNumber, paym
   }
   result.studentName = stu.name || '';
 
-  // 4) فتح «قائمة البيانات» واختيار الدورة برقمها فقط (مطابقة تامة لعمود رقم الدورة)
+  // 4) فتح «قائمة البيانات» واختيار الدورة برقمها (مطابقة تامة لعمود رقم الدورة)،
+  //    أو أول دورة ظاهرة في القائمة إن لم يُحدَّد رقم.
   await reg.click('#search1');
   const grid = await _attachWaitFrame(pg, /GridSearch\.aspx/i, 25000);
   if (!grid) throw new Error('قائمة بيانات الدورات لم تُفتح');
@@ -862,15 +865,27 @@ async function _attachStudentToCourseOnce({ clientId, refNum, courseNumber, paym
       const cells = [...tr.querySelectorAll('td')];
       if (cells.length < 2) continue;
       const num = String(cells[1].innerText || '').replace(/\s+/g, '').trim().toUpperCase();
-      if (num !== want) continue;
+      if (want && num !== want) continue;
+      if (!want && !num) continue;
       const radio = tr.querySelector('input[type=radio]');
-      if (!radio) continue;
+      if (!radio || radio.disabled) continue;
+      if (!want && !(tr.offsetWidth || tr.offsetHeight)) continue;
       radio.click();
-      return true;
+      return num || true;
     }
     return false;
   }, course).catch(() => false), 25000, 700);
-  if (!picked) throw new Error('لم أجد دورة برقم ' + course + ' في قائمة البيانات — تأكد من رقم الدورة');
+  if (!picked) {
+    throw new Error(autoPick
+      ? 'لا توجد دورات ظاهرة في قائمة البيانات لاختيار أولها'
+      : 'لم أجد دورة برقم ' + course + ' في قائمة البيانات — تأكد من رقم الدورة');
+  }
+  if (autoPick) {
+    course = typeof picked === 'string' ? picked : '';
+    result.courseNumber = course;
+    result.autoPicked = true;
+    log.info(`attach-course: client=${maskId(id)} — لم يُحدَّد رقم دورة، اختيرت أول دورة ظاهرة: ${course || '?'}`);
+  }
 
   // 5) زر «إختيار» في نافذة قائمة البيانات (داخل الصفحة الرئيسية)
   const main = pg.frames().find(f => /MainPagewebsite/i.test(f.url())) || pg.mainFrame();
@@ -923,6 +938,17 @@ async function _attachStudentToCourseOnce({ clientId, refNum, courseNumber, paym
   }
 
   // 8) حفظ — مع التقاط أي رسالة (alert/confirm) أو إشعار داخلي
+  const framesBeforeSave = pg.frames().slice();
+  const pagesBeforeSave = pg.context().pages().slice();
+  // إطارات كانت تحتوي نص «رقم الفاتورة» قبل الحفظ (حقول في النموذج مثلاً) لا تُعتبر الفاتورة الجديدة
+  // إلا إذا تغيّر رابطها.
+  const invoiceLikeBefore = new Map();
+  if (wantReceipt && !dryRun) {
+    for (const f of framesBeforeSave) {
+      const txt = await f.evaluate(() => (document.body && document.body.innerText) || '').catch(() => '');
+      if (_ATTACH_INVOICE_RX.test(txt)) invoiceLikeBefore.set(f, f.url());
+    }
+  }
   const dialogTexts = [];
   const onDialog = async d => { try { dialogTexts.push(d.message()); await d.accept(); } catch (e) {} };
   pg.on('dialog', onDialog);
@@ -990,7 +1016,139 @@ async function _attachStudentToCourseOnce({ clientId, refNum, courseNumber, paym
     result.message = 'لم تُؤكَّد نتيجة الحفظ — تحقق في أركان';
   }
   log.info(`attach-course: client=${maskId(id)} course=${course} pay=${pay} — ${result.message.slice(0, 80)}`);
+
+  // 9) الفاتورة التي يعرضها أركان بعد الحفظ (بها زر «طباعة») — نلتقطها كملف ليطبعها
+  //    البرنامج مباشرةً على طابعة الجهاز بدل البحث عنها لاحقاً.
+  if (result.ok && wantReceipt) {
+    try {
+      const rec = await _attachCaptureInvoice(pg, framesBeforeSave, pagesBeforeSave, invoiceLikeBefore);
+      if (rec) {
+        result.receipt = Object.assign(rec, { kind: 'course', courseNumber: course });
+        if (rec.invoiceNo) result.invoiceNo = rec.invoiceNo;
+        log.info(`attach-course: client=${maskId(id)} — التُقطت فاتورة الإلحاق ${rec.invoiceNo || '?'} (${rec.ext})`);
+      } else {
+        log.warn(`attach-course: client=${maskId(id)} — لم تظهر فاتورة بعد الحفظ لالتقاطها`);
+      }
+    } catch (e) {
+      log.warn('attach-course: تعذّر التقاط الفاتورة:', String(e.message || e).slice(0, 120));
+    }
+  }
   return result;
+}
+
+/* نص يدل على أن الإطار/الصفحة فاتورة */
+const _ATTACH_INVOICE_RX = /رقم\s*الفاتورة|Invoice\s*No|فاتورة\s*ضريبية|Tax\s*Invoice/i;
+function _attachInvoiceNoFromText(txt) {
+  const m = String(txt || '').match(/(?:Invoice\s*No\.?|رقم\s*الفاتورة)\s*[:：]?\s*([^\t\n]+)/i);
+  return m ? m[1].replace(/[^\x20-\x7E\u0600-\u06FF0-9]/g, ' ').trim().split(/\s{2,}/)[0].trim() : '';
+}
+
+/* يبحث عن الفاتورة التي تظهر بعد حفظ الإلحاق: إطار جديد/نافذة منبثقة بها «رقم الفاتورة».
+   لو لم تظهر وحدها نضغط زر «طباعة» الظاهر (مع تعطيل window.print) لنفتحها. */
+async function _attachCaptureInvoice(pg, framesBefore, pagesBefore, invoiceLikeBefore) {
+  const ctx = pg.context();
+  const textOf = async (f) => {
+    try { return await f.evaluate(() => (document.body && document.body.innerText) || ''); } catch (e) { return ''; }
+  };
+  const findInvoice = async () => {
+    // نافذة منبثقة جديدة
+    for (const p of ctx.pages()) {
+      if (p === pg || pagesBefore.includes(p) || p.isClosed()) continue;
+      const txt = await textOf(p.mainFrame());
+      if (_ATTACH_INVOICE_RX.test(txt)) return { target: p.mainFrame(), page: p, txt };
+    }
+    // إطار جديد (أو إطار تغيّر محتواه) داخل الصفحة
+    const frames = pg.frames().filter(f => f !== pg.mainFrame());
+    const fresh = frames.filter(f => !framesBefore.includes(f));
+    for (const f of fresh.concat(frames.filter(f => framesBefore.includes(f)))) {
+      if (/GridSearch\.aspx/i.test(f.url())) continue;
+      if (invoiceLikeBefore && invoiceLikeBefore.has(f) && invoiceLikeBefore.get(f) === f.url()) continue;
+      const txt = await textOf(f);
+      if (_ATTACH_INVOICE_RX.test(txt)) return { target: f, page: null, txt };
+    }
+    return null;
+  };
+
+  let found = await _attachWaitUntil(findInvoice, 12000, 700);
+
+  if (!found) {
+    // نضغط زر «طباعة» الظاهر لفتح الفاتورة — مع تعطيل نافذة الطباعة الفعلية داخل المتصفح الآلي
+    for (const f of pg.frames()) {
+      await f.evaluate(() => { try { window.print = () => {}; } catch (e) {} }).catch(() => {});
+    }
+    const popupP = ctx.waitForEvent('page', { timeout: 10000 }).catch(() => null);
+    let clicked = false;
+    for (const f of pg.frames()) {
+      clicked = await f.evaluate(() => {
+        const vis = el => !!(el.offsetWidth || el.offsetHeight);
+        const els = [...document.querySelectorAll('button, input[type=button], input[type=submit], a, [onclick]')];
+        const b = els.find(el => vis(el) && /طباعة|طباعه|Print/i.test(((el.innerText || el.value || el.title || '') + '').trim()));
+        if (!b) return false;
+        b.click();
+        return true;
+      }).catch(() => false);
+      if (clicked) break;
+    }
+    if (clicked) {
+      const popup = await popupP;
+      if (popup) {
+        await popup.waitForLoadState('load', { timeout: 15000 }).catch(() => {});
+        await popup.evaluate(() => { try { window.print = () => {}; } catch (e) {} }).catch(() => {});
+      }
+      found = await _attachWaitUntil(findInvoice, 12000, 700);
+    }
+  }
+  if (!found) return null;
+
+  const invoiceNo = _attachInvoiceNoFromText(found.txt);
+  const file = await _attachSnapshotDoc(found.target, ctx, invoiceNo);
+  if (found.page) { try { await found.page.close(); } catch (e) {} }
+  if (!file) return null;
+  return Object.assign({ invoiceNo }, file);
+}
+
+/* تحويل الفاتورة المعروضة إلى PDF (أو PNG في الوضع المرئي) في سياق نظيف بنفس الكوكيز:
+   نفتح رابطها؛ ولو لم يُعِد نفس الفاتورة (صفحة ناتجة عن POST) نعرض HTML الإطار نفسه. */
+async function _attachSnapshotDoc(frame, baseCtx, invoiceNo) {
+  const browser = (baseCtx && typeof baseCtx.browser === 'function' && baseCtx.browser()) || _browser;
+  if (!browser) return null;
+  let html = '';
+  try { html = await frame.content(); } catch (e) {}
+  const url = frame.url();
+  let newCtx = null;
+  try {
+    const cookies = await baseCtx.cookies();
+    newCtx = await browser.newContext({ locale: 'ar' });
+    if (cookies && cookies.length) await newCtx.addCookies(cookies).catch(() => {});
+    const shot = await newCtx.newPage();
+    await shot.addInitScript(() => { try { window.print = () => {}; } catch (e) {} });
+    let ok = false;
+    if (/^https?:/i.test(url)) {
+      await shot.goto(url, { waitUntil: 'load', timeout: 20000 }).catch(() => {});
+      const txt = await shot.evaluate(() => (document.body && document.body.innerText) || '').catch(() => '');
+      ok = _ATTACH_INVOICE_RX.test(txt) && (!invoiceNo || txt.includes(invoiceNo));
+    }
+    if (!ok && html) {
+      const withBase = /^https?:/i.test(url) && !/<base\s/i.test(html)
+        ? html.replace(/<head([^>]*)>/i, `<head$1><base href="${url.replace(/"/g, '&quot;')}">`)
+        : html;
+      await shot.setContent(withBase, { waitUntil: 'load', timeout: 20000 }).catch(() => {});
+      ok = true;
+    }
+    if (!ok) return null;
+    await wait(800);
+    if (cfg.HEADLESS && typeof shot.pdf === 'function') {
+      const buf = await shot.pdf({ format: 'A4', printBackground: true, preferCSSPageSize: true });
+      if (buf && buf.length) return { mime: 'application/pdf', base64: buf.toString('base64'), ext: 'pdf' };
+    }
+    const buf = await shot.screenshot({ fullPage: true });
+    return { mime: 'image/png', base64: buf.toString('base64'), ext: 'png' };
+  } catch (e) {
+    log.warn('attach invoice snapshot failed:', String(e.message || e).slice(0, 120));
+    return null;
+  } finally {
+    await newCtx?.close().catch(() => {});
+  }
 }
 
 async function attachStudentToCourse(opts) {
@@ -2240,7 +2398,7 @@ const server = http.createServer(async (req, res) => {
       try {
         const basesCreds = (body && body.basesCreds) || {};
         const courseNumber = String(body.courseNumber || '').trim();
-        if (!courseNumber) return sendJson(res, 400, { error: 'اكتب رقم الدورة (مثال: FHD1040)' });
+        // رقم الدورة اختياري — الفارغ يعني «أول دورة ظاهرة في القائمة»
 
         await ensureInit();
         const data = await _jobQueue.enqueue({
@@ -2255,6 +2413,7 @@ const server = http.createServer(async (req, res) => {
               paymentType: String(body.paymentType || '1'),
               creds: { user: String(basesCreds.user || '').trim(), pass: String(basesCreds.pass || '') },
               dryRun: body.dryRun === true || String(body.dryRun) === 'true',
+              captureReceipt: !(body.captureReceipt === false || String(body.captureReceipt) === 'false'),
             }),
             cfg.TIMEOUT.SUBMIT
           ),
