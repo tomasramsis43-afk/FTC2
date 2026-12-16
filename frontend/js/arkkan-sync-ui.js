@@ -2905,6 +2905,12 @@ const _lastAttach = new Map();
    ثم نطبع إيصال الدورة تلقائياً إن كان خيار «طباعة الإيصال» مفعّلاً. */
 async function arkkanAttachAfterSuccess(id, identity, refNum, opts) {
   const o = opts || {};
+  // الأسرع: الفاتورة التي عرضها أركان بعد الحفظ التُقطت مع الرد — نطبعها فوراً
+  let printedCaptured = false;
+  if (o.print && o.receipt && o.receipt.base64 && typeof receiptsPrintCapturedInvoice === 'function') {
+    const pr = await receiptsPrintCapturedInvoice(id, o.receipt);
+    printedCaptured = !!(pr && pr.ok);
+  }
   const before = clients.find(x => x.id === id);
   const prevInvoice = String((before && before.invoice) || '').trim();
   let live = null;
@@ -2920,7 +2926,7 @@ async function arkkanAttachAfterSuccess(id, identity, refNum, opts) {
     console.warn('attach: تعذّر تحديث بيانات العميل من أركان بعد الإلحاق', e);
   }
   if (typeof renderTable === 'function') { try { renderTable(); } catch (e) {} }
-  if (!o.print) return live;
+  if (!o.print || printedCaptured) return live;
   if (typeof receiptsPrintAfterAttach !== 'function') return live;
   await receiptsPrintAfterAttach(id);
   return live;
@@ -2933,6 +2939,7 @@ async function arkkanAttachCourseExecute(id, course, pay, opts) {
   const creds = arkkanBasesCreds();
   if (!creds.user || !creds.pass) { showToast('ضع بيانات حساب منصة إدارة النظام في تبويب «مزامنة أركان» أولاً', 'error'); return; }
 
+  const wantPrint = !!(opts && opts.print);
   const runBtn = document.querySelector('#cw-attach-run');
   const oldLabel = runBtn ? runBtn.textContent : '';
   if (runBtn) { runBtn.disabled = true; runBtn.textContent = '⏳ جاري الإلحاق...'; }
@@ -2952,7 +2959,7 @@ async function arkkanAttachCourseExecute(id, course, pay, opts) {
     const r = await fetch(ARKKAN_API_BASE + '/api/arkkan/attach-course', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ clientId: identity, refNum, courseNumber: course, paymentType: pay, basesCreds: creds }),
+      body: JSON.stringify({ clientId: identity, refNum, courseNumber: course, paymentType: pay, basesCreds: creds, captureReceipt: wantPrint }),
       signal: AbortSignal.timeout(180000),
     });
     const body = await r.json().catch(() => ({}));
@@ -2966,9 +2973,8 @@ async function arkkanAttachCourseExecute(id, course, pay, opts) {
     const courseLabel = pickedCourse || 'أول دورة في القائمة';
     showToast((`✅ تم إلحاق ${who} بالدورة ${courseLabel}` + (body.autoPicked ? ' (أول دورة ظاهرة)' : '') + (displayMsg ? ' — ' + displayMsg : '')).slice(0, 220), 'success');
     _lastAttach.set(id, { course: pickedCourse || course, pay });
-    const wantPrint = !!(opts && opts.print);
     if (runBtn) runBtn.textContent = wantPrint ? '⏳ جاري تجهيز الإيصال للطباعة...' : '⏳ جاري تحديث البيانات...';
-    await arkkanAttachAfterSuccess(id, identity, refNum, { print: wantPrint });
+    await arkkanAttachAfterSuccess(id, identity, refNum, { print: wantPrint, receipt: body.receipt });
     if (typeof openClientWorkspace === 'function') openClientWorkspace(id);
     return true;
   } catch (err) {
@@ -3118,7 +3124,7 @@ async function arkkanBulkAttachRun(items, opts) {
       const r = await fetch(ARKKAN_API_BASE + '/api/arkkan/attach-course', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ clientId: identity, refNum, courseNumber: course, paymentType: pay, basesCreds: creds }),
+        body: JSON.stringify({ clientId: identity, refNum, courseNumber: course, paymentType: pay, basesCreds: creds, captureReceipt: wantPrint }),
         signal: AbortSignal.timeout(180000),
       });
       const body = await r.json().catch(() => ({}));
@@ -3132,7 +3138,7 @@ async function arkkanBulkAttachRun(items, opts) {
       } else {
         okCount++;
         if (statusEl && wantPrint) statusEl.textContent = `🖨️ تجهيز إيصال ${c.name || ''} — ${done + 1}/${items.length}`;
-        try { await arkkanAttachAfterSuccess(id, identity, refNum, { print: wantPrint }); } catch (e) {}
+        try { await arkkanAttachAfterSuccess(id, identity, refNum, { print: wantPrint, receipt: body.receipt }); } catch (e) {}
       }
     } catch (err) {
       failCount++;
