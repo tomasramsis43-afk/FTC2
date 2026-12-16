@@ -12,7 +12,8 @@ export function serve() {
   const server = http.createServer(async (req, res) => {
     const p = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^([/\\])+/, '');
     try {
-      const file = p || 'index.html';
+      // like Vercel's cleanUrls: /hospital serves hospital.html
+      const file = !p ? 'index.html' : extname(p) ? p : `${p}.html`;
       const body = await readFile(join(ROOT, file));
       res.writeHead(200, { 'content-type': MIME[extname(file)] || 'application/octet-stream' });
       res.end(body);
@@ -21,7 +22,7 @@ export function serve() {
   return new Promise((r) => server.listen(0, '127.0.0.1', () => r({ server, url: `http://127.0.0.1:${server.address().port}/` })));
 }
 
-export async function openPage({ viewport = { width: 1440, height: 900 }, reducedMotion = 'no-preference', args = [], hash = '' } = {}) {
+export async function openPage({ viewport = { width: 1440, height: 900 }, reducedMotion = 'no-preference', args = [], hash = '', path = '' } = {}) {
   const { chromium } = require('playwright');
   const { server, url } = await serve();
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', ...args] });
@@ -31,7 +32,7 @@ export async function openPage({ viewport = { width: 1440, height: 900 }, reduce
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('request', (r) => requests.push(r.url()));
   page.on('response', async (r) => { try { bytes.total += (await r.body()).length; } catch {} });
-  await page.goto(url + hash, { waitUntil: 'load' });
+  await page.goto(url + path + hash, { waitUntil: 'load' });
   await page.waitForTimeout(800);
   const close = async () => { await browser.close(); server.close(); };
   return { browser, page, errors, requests, bytes, close, url };

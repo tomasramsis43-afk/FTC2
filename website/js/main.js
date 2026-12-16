@@ -31,28 +31,3 @@ doc.getElementById('lang').addEventListener('click', () => setLang(lang === 'en'
 const startMotion = () => { doc.documentElement.classList.add('js'); initMotion(doc, win, { reduced }); };
 if (doc.readyState === 'complete' || win.gsap) startMotion();
 else win.addEventListener('load', startMotion, { once: true });
-
-// 3D scenes load after the content; if they fail the page still works.
-(async () => {
-  win.__scenes = {};
-  try {
-    const { detectQuality, mountScene } = await import('./scenes/engine.js');
-    const quality = detectQuality(win);
-    if (quality === 'none') { doc.documentElement.classList.add('no-webgl'); return; }
-    const P = await import('./scenes/products.js');
-    const builders = { hospital: [P.buildHospital, 9], nabd: [P.buildNabd, 10], erp: [P.buildErp, 13], iptv: [P.buildIptv, 10] };
-    doc.querySelectorAll('canvas[data-scene]').forEach((cv) => {
-      const [build, distance] = builders[cv.dataset.scene] || [];
-      if (!build) return;
-      try {
-        win.__scenes[cv.dataset.scene] = mountScene(cv, build, { quality, reduced, distance });
-      } catch (e) {
-        console.warn('scene failed:', cv.dataset.scene, e);
-        cv.hidden = true;
-      }
-    });
-  } catch (e) {
-    console.warn('3D disabled:', e);
-    doc.documentElement.classList.add('no-webgl');
-  }
-})();
