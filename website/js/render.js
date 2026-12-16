@@ -80,8 +80,6 @@ export function renderStructure(doc) {
   doc.getElementById('why-list').innerHTML = WHY.map((_, i) => `
     <article class="reveal"><i style="--a:${i * 90}deg"></i><h3 data-t="w.${i}.0"></h3><p data-t="w.${i}.1"></p></article>`).join('');
 
-  doc.getElementById('hero-chips').innerHTML = PRODUCTS.map((p, i) => `
-    <a class="chip c${i}" href="#${p.id}" tabindex="-1" style="${vars(p)}"><span class="ic">${iconSVG(p.id)}</span><span><bdi data-t="p.${p.id}.name"></bdi><small data-t="p.${p.id}.kicker"></small></span></a>`).join('');
   doc.getElementById('gallery').innerHTML = PRODUCTS.map((p, i) => `
     <a class="panel${i === 0 ? ' on' : ''}" href="${p.slug}" style="${vars(p)}">
       <img src="${p.photo}" alt="" data-alt="${p.id}" loading="lazy" decoding="async">${p.video ? `<video src="${p.video}" poster="${p.photo}" muted loop playsinline preload="none" aria-hidden="true"></video>` : ''}

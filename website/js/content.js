@@ -10,7 +10,7 @@ export const UI = {
     heroKicker: 'Five products, one world',
     heroTitleA: 'Software that', heroTitleB: 'runs your organization', heroTitleC: 'from day one',
     heroLead: 'Hospitals, training centers, multi-branch companies and entertainment screens, anywhere in the world — each gets a system built for it, on web, mobile, desktop and TV.',
-    ctaExplore: 'Explore products', ctaTalk: 'Talk to us', scrollHint: 'Scroll to products',
+    ctaExplore: 'Explore products', ctaTalk: 'Talk to us', scrollHint: 'Scroll to products', prevProduct: 'Previous product', nextProduct: 'Next product',
     productsH: 'Pick the world that fits you', discover: 'Discover', demoFor: 'Request a demo',
     whyH: 'Why Trova org?',
     reelKicker: 'See it in action', reelH: 'Built for the people who run the place.', reelLead: 'Teams plan, decide and move faster when every number is in one place.', pause: 'Pause video', play: 'Play video',
@@ -33,7 +33,7 @@ export const UI = {
     heroKicker: 'خمس منتجات، عالم واحد',
     heroTitleA: 'برمجيات', heroTitleB: 'تشغّل مؤسستك', heroTitleC: 'من أول يوم',
     heroLead: 'مستشفيات، مراكز تدريب، شركات بفروع، وشاشات ترفيه: لكل واحد منهم نظام متصمم له، شغال على الويب والموبايل وسطح المكتب والتلفزيون.',
-    ctaExplore: 'اكتشف المنتجات', ctaTalk: 'كلّمنا', scrollHint: 'انزل للمنتجات',
+    ctaExplore: 'اكتشف المنتجات', ctaTalk: 'كلّمنا', scrollHint: 'انزل للمنتجات', prevProduct: 'المنتج السابق', nextProduct: 'المنتج التالي',
     productsH: 'اختار العالم اللي يناسبك', discover: 'اكتشف', demoFor: 'اطلب عرض',
     whyH: 'ليه Trova org؟',
     reelKicker: 'شوفه وهو شغال', reelH: 'متصمم للناس اللي بتدير المكان.', reelLead: 'الفرق بتخطط وتقرر وتتحرك أسرع لما كل الأرقام تبقى في مكان واحد.', pause: 'إيقاف الفيديو', play: 'تشغيل الفيديو',
@@ -153,6 +153,26 @@ export const PRODUCTS = [
       screen: { title: 'الرئيسية', rows: ['مباشر', 'أفلام', 'مسلسلات', 'الدليل'] },
     },
   },
+];
+
+// Home-page hero: one full-screen slide per product, in this order. The page colour blends between the
+// slides as the visitor scrolls. c1/c2 are matched to the background of each generated product render.
+export const HERO = [
+  { id: 'erp', img: 'assets/hero/erp.webp', c1: '#7480D2', c2: '#AEB5EF',
+    en: { h: 'Run the whole company', s: 'Sales, stock, treasury, accounting and HR in one system.' },
+    ar: { h: 'شغّل شركتك كلها', s: 'المبيعات والمخزون والخزينة والحسابات والموارد البشرية في نظام واحد.' } },
+  { id: 'water', img: 'assets/hero/water.webp', c1: '#62B0C8', c2: '#A9DCEA',
+    en: { h: 'Every contract, every cartridge', s: 'Installments, technician visits and filter changes, handled.' },
+    ar: { h: 'كل عقد وكل شمعة', s: 'الأقساط وزيارات الفنيين وتغيير الفلاتر، كله متنظّم.' } },
+  { id: 'hospital', img: 'assets/hero/hospital.webp', c1: '#8AB2E6', c2: '#E6F2FB',
+    en: { h: 'Care without the paperwork', s: 'Patients, clinics, pharmacy and billing in one place.' },
+    ar: { h: 'رعاية من غير ورق', s: 'المرضى والعيادات والصيدلية والفواتير في مكان واحد.' } },
+  { id: 'nabd', img: 'assets/hero/nabd.webp', c1: '#E5A07C', c2: '#F7CDB0',
+    en: { h: 'Fill every class', s: 'Clients, courses, payments and attendance, together.' },
+    ar: { h: 'املا كل دورة', s: 'العملاء والدورات والمدفوعات والحضور مع بعض.' } },
+  { id: 'iptv', img: 'assets/hero/iptv.webp', c1: '#1F1745', c2: '#4B3095',
+    en: { h: 'Every channel, one app', s: 'Live TV and on-demand for the whole family.' },
+    ar: { h: 'كل القنوات في تطبيق واحد', s: 'بث مباشر وحسب الطلب لكل العيلة.' } },
 ];
 
 export const STATS = [

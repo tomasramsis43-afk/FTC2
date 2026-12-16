@@ -27,24 +27,20 @@
 </header>
 
 <main>
-  <section id="hero">
-    <div class="hero-media" aria-hidden="true">
-      <video id="hero-video" poster="assets/video/hero.webp" muted loop playsinline preload="auto">
-        <source src="assets/video/hero-sm.mp4" type="video/mp4" media="(max-width: 800px)">
-        <source src="assets/video/hero.mp4" type="video/mp4">
-      </video>
-    </div>
-    <div class="hero-chips" id="hero-chips" aria-hidden="true"></div>
-    <div class="hero-in">
-      <p class="kicker reveal"><bdi data-bind="brandName">Trova org</bdi> · <span data-i18n="heroKicker">Five products, one world</span></p>
-      <h1 class="reveal"><span data-i18n="heroTitleA">Software that</span> <span class="grad" data-i18n="heroTitleB">runs your organization</span> <span data-i18n="heroTitleC">from day one</span></h1>
-      <p class="lead reveal" data-i18n="heroLead">Hospitals, training centers, multi-branch companies and entertainment screens — each gets a system built for it, on web, mobile, desktop and TV.</p>
-      <div class="ctas reveal">
-        <a class="btn" href="#products" data-i18n="ctaExplore">Explore products</a>
-        <a class="btn ghost" href="#contact" data-i18n="ctaTalk">Talk to us</a>
+  <section id="hero" aria-label="Trova products">
+    <h1 class="sr-only"><span data-i18n="heroTitleA">Software that</span> <span data-i18n="heroTitleB">runs your organization</span> <span data-i18n="heroTitleC">from day one</span></h1>
+    <div class="hero-pin">
+      <p class="kicker hero-kicker"><bdi data-bind="brandName">Trova org</bdi> · <span data-i18n="heroKicker">Five products, one world</span></p>
+      <div id="hero-slides"></div>
+      <div class="hero-ctl">
+        <div class="segs" id="hero-segs"></div>
+        <div class="arrows">
+          <button class="arr hs-prev" type="button" data-i18n-label="prevProduct" aria-label="Previous product"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button class="arr hs-next" type="button" data-i18n-label="nextProduct" aria-label="Next product"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </div>
       </div>
+      <a class="scroll-hint" href="#products" data-i18n-label="scrollHint" aria-label="Scroll to products"><span></span></a>
     </div>
-    <a class="scroll-hint" href="#products" data-i18n-label="scrollHint" aria-label="Scroll to products"><span></span></a>
   </section>
 
   <div class="marquee" aria-label="Capabilities" data-i18n-label="capabilities"><div class="track" id="marquee"></div></div>
