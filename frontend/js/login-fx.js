@@ -68,6 +68,15 @@
     upd();
   }
 
+  // توقيع المطوّر أسفل الشاشة
+  if (!screen.querySelector('.lfx-credit')) {
+    const credit = document.createElement('div');
+    credit.className = 'lfx-credit';
+    credit.setAttribute('dir', 'ltr');
+    credit.innerHTML = '<span class="lfx-credit-line"></span><span>Created by</span><b>TR</b><span class="lfx-credit-line"></span>';
+    screen.appendChild(credit);
+  }
+
   /* ── تتبّع الماوس (بحركة ناعمة lerp) ── */
   let tx = 0.5, ty = 0.5, cx = 0.5, cy = 0.5, raf = 0, active = false;
   const visible = () => screen.style.display !== 'none' && screen.getClientRects().length > 0;

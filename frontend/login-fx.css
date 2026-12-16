@@ -8,7 +8,7 @@
    كل الحركة تتوقف مع «تقليل الحركة»، وتأثيرات الماوس تُلغى على اللمس.
    ═══════════════════════════════════════════════════════════ */
 
-#server-login-screen { --mx: 50%; --my: 50%; overflow: hidden; }
+#server-login-screen { --mx: 50%; --my: 50%; overflow: hidden; overflow: clip; }
 
 /* النقشة الأساسية تتحرك ببطء (parallax) */
 #server-login-screen .geo-bg-abs {
@@ -173,6 +173,29 @@ body.dark-theme .lfx-spot {
 .lfx-exit path { fill: none; stroke: #2f6bff; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 60; stroke-dashoffset: 60; animation: lfxDraw .3s ease-out .3s forwards; }
 @keyframes lfxDraw { to { stroke-dashoffset: 0; } }
 @keyframes lfxExit { to { opacity: 0; transform: scale(1.08); filter: blur(6px); } }
+
+/* توقيع «Created by TR» */
+.lfx-credit {
+  position: absolute; bottom: 18px; left: 50%; z-index: 2;
+  transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: 8px;
+  font-family: 'IBM Plex Sans', 'Cairo', system-ui, sans-serif;
+  font-size: 12px; letter-spacing: 2.5px; text-transform: uppercase;
+  color: var(--text-secondary, #64748b);
+  opacity: .8; user-select: none; white-space: nowrap;
+  animation: lfxCreditIn .8s cubic-bezier(.2, .9, .25, 1) .9s both;
+}
+.lfx-credit b {
+  font-weight: 800; letter-spacing: 3px; font-size: 13px;
+  background: linear-gradient(90deg, #2f6bff, #6d5efc, #9a8dff, #2f6bff);
+  background-size: 300% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: lfxCreditShine 5s linear infinite;
+}
+.lfx-credit-line { width: 26px; height: 1px; background: currentColor; opacity: .45; }
+@keyframes lfxCreditIn { from { opacity: 0; transform: translate(-50%, 10px); } to { opacity: .8; transform: translate(-50%, 0); } }
+@keyframes lfxCreditShine { to { background-position: 300% 0; } }
+@media (max-height: 560px) { .lfx-credit { bottom: 6px; } }
 
 /* اللمس: لا تتبّع للماوس */
 @media (hover: none) {
