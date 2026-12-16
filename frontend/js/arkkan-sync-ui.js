@@ -143,20 +143,65 @@ async function arkkanCheckReady() {
   } catch { return { ready: false, playwrightInstalled: false }; }
 }
 
-async function arkkanFetchOne(clientId, referNum = '') {
-  await arkkanEnsureAgentReady();
-  const r = await fetch(ARKKAN_API_BASE + '/api/arkkan/fetch', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ clientId, referNum }),
-    signal: AbortSignal.timeout(95000)
-  });
+/* طلب جلب واحد من الوكيل مع تصنيف الخطأ، حتى تعرف الدفعات الجماعية متى تتوقف:
+   err.blocking = true → حماية أركان (429) أو الوكيل لا يرد/موقوف — لا فائدة من المتابعة. */
+async function arkkanAgentPost(endpoint, payload) {
+  try {
+    await arkkanEnsureAgentReady();
+  } catch (e) {
+    e.blocking = true;
+    throw e;
+  }
+  let r;
+  try {
+    r = await fetch(ARKKAN_API_BASE + endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(95000)
+    });
+  } catch (e) {
+    const isTimeout = e && (e.name === 'TimeoutError' || e.name === 'AbortError');
+    const err = new Error(isTimeout ? 'انتهت مهلة الوكيل المحلي' : 'لا يوجد اتصال بالوكيل المحلي — تأكد أنه يعمل');
+    err.blocking = !isTimeout; // المهلة قد تكون بطء عابراً لعميل واحد؛ انقطاع الاتصال ليس كذلك
+    throw err;
+  }
   if (!r.ok) {
     let msg = 'فشل الوكيل المحلي (' + r.status + ')';
     try { const j = await r.json(); if (j && j.error) msg = j.error; } catch {}
-    throw new Error(msg);
+    const err = new Error(msg);
+    err.status = r.status;
+    err.blocking = r.status === 429 || r.status === 503;
+    throw err;
   }
   return r.json();
+}
+
+async function arkkanFetchOne(clientId, referNum = '') {
+  return arkkanAgentPost('/api/arkkan/fetch', { clientId, referNum });
+}
+
+/* وقفة تلقائية للدفعات: بعد عدد من الأخطاء المتتالية، أو فوراً عند خطأ «حاجب». */
+const ARKKAN_MAX_CONSECUTIVE_FAILS = 5;
+function arkkanFailGuard() {
+  let streak = 0;
+  return {
+    ok() { streak = 0; },
+    /* يعيد سبب الإيقاف (نصاً) أو '' للمتابعة */
+    fail(err) {
+      streak++;
+      const msg = String((err && err.message) || err || '').slice(0, 140);
+      if (err && err.blocking) {
+        return err.status === 429
+          ? 'أركان فعّل الحماية مؤقتاً (' + msg + ') — انتظر قليلاً ثم أعد التشغيل'
+          : msg;
+      }
+      if (streak >= ARKKAN_MAX_CONSECUTIVE_FAILS) {
+        return streak + ' أخطاء متتالية — آخرها: ' + msg;
+      }
+      return '';
+    },
+  };
 }
 
 /* ══════════════════════════════════════════════
@@ -1090,6 +1135,8 @@ const allEligible = arkkanSyncFilteredClients();
   const POOL = 1;
   let workerIdx = 0;
   let anySessionCreated = false; // دورة تلقائية: نحفظ courseSessions مرة واحدة فقط فى نهاية الدفعة كاملة
+  const guard = arkkanFailGuard();
+  let haltReason = '';
 
   const processOne = async () => {
     while (!_arkkanBulkStop) {
@@ -1103,6 +1150,7 @@ const allEligible = arkkanSyncFilteredClients();
       try {
         if (!_arkkanBulkRunning) break;
         const data = await arkkanFetchOne(c.clientId, c.referNum || '');
+        guard.ok();
         const patch = arkkanPatchFromData(c, data);
 
         if (Object.keys(patch).length > 0) {
@@ -1134,6 +1182,8 @@ const allEligible = arkkanSyncFilteredClients();
       } catch (err) {
         failed++;
         if (statusEl) statusEl.innerHTML = `<span style="color:var(--danger, red);" title="${escapeHtml(err.message)}">❌ فشل</span>`;
+        const why = guard.fail(err);
+        if (why) { haltReason = why; _arkkanBulkStop = true; }
       }
 
       done++;
@@ -1154,7 +1204,11 @@ const allEligible = arkkanSyncFilteredClients();
   if (wrap) wrap.style.display = 'none';
   arkkanExamReleaseRunLock();
   renderArkkanSyncTable();
-  showToast(`اكتملت المزامنة: ${updated} محدّث، ${failed} فشل`, updated > 0 ? 'success' : 'info');
+  if (haltReason) {
+    showToast(`⏸ توقفت المزامنة تلقائياً بعد ${done}/${total}: ${haltReason}. العملاء الباقون لم يُلمسوا — اضغط التشغيل مرة أخرى للمتابعة من حيث توقفت (${updated} محدّث، ${failed} فشل)`, 'error');
+  } else {
+    showToast(`اكتملت المزامنة: ${updated} محدّث، ${failed} فشل`, updated > 0 ? 'success' : 'info');
+  }
 }
 
 /* أداة تأمين لأي id في محدد CSS */
@@ -1169,19 +1223,7 @@ function cssEscapeId(id) {
    ══════════════════════════════════════════════ */
 
 async function arkkanExamFetchOne(clientId, referNum = '') {
-  await arkkanEnsureAgentReady();
-  const r = await fetch(ARKKAN_API_BASE + '/api/arkkan/exams', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ clientId, referNum }),
-    signal: AbortSignal.timeout(95000)
-  });
-  if (!r.ok) {
-    let msg = 'فشل الوكيل المحلي (' + r.status + ')';
-    try { const j = await r.json(); if (j && j.error) msg = j.error; } catch {}
-    throw new Error(msg);
-  }
-  return r.json();
+  return arkkanAgentPost('/api/arkkan/exams', { clientId, referNum });
 }
 
 /* يبني التصحيح من بيانات نتائج الاختبار إلى العميل */
@@ -2196,6 +2238,8 @@ async function arkkanExamBoxRun({ name, prefix, getRows, startSel, stopSel, prog
   const rowsTotal = rows.length;
   const skipped0 = rowsAll.length - rowsTotal;
   let done = 0, updated = 0, same = 0, failed = 0, skipped = 0;
+  const guard = arkkanFailGuard();
+  let haltReason = '';
   /* تقرير التغييرات: كل من انتقلت حالته إلى ناجح/راسب خلال هذه العملية */
   const changes = [];
   const boxLabel = _boxMeta ? _boxMeta.label : '';
@@ -2302,6 +2346,7 @@ async function arkkanExamBoxRun({ name, prefix, getRows, startSel, stopSel, prog
 
       try {
         const data = await arkkanExamFetchOne(c.clientId, c.referNum || '');
+        guard.ok();
         const patch = arkkanPatchExamsFromData(c, data);
         if (compare) {
           const diff = await saveIfDiff(data, patch);
@@ -2331,7 +2376,10 @@ async function arkkanExamBoxRun({ name, prefix, getRows, startSel, stopSel, prog
       } catch (err) {
         /* فشل عابر (بطء شبكة/تحميل) — محاولة واحدة تلقائية قبل اعتبار العميل فاشلاً */
         let ok = false;
+        let lastErr = err;
         try {
+          /* خطأ حاجب (حماية/الوكيل لا يرد): لا معنى لمحاولة ثانية */
+          if (err && err.blocking) throw err;
           if (stEl) stEl.innerHTML = '<span style="color:var(--gold);">⏳ محاولة ثانية...</span>';
           const data2 = await arkkanExamFetchOne(c.clientId, c.referNum || '');
           const patch2 = arkkanPatchExamsFromData(c, data2);
@@ -2361,11 +2409,14 @@ async function arkkanExamBoxRun({ name, prefix, getRows, startSel, stopSel, prog
               : '<span style="color:var(--success, green);">✅ (من المحاولة الثانية)</span>';
           }
           ok = true;
-        } catch (err2) { /* يبقى الخطأ الأخير */ }
+          guard.ok();
+        } catch (err2) { lastErr = err2 || err; }
         if (!ok) {
           failed++;
           delete _examSession[k];
-          if (stEl) stEl.innerHTML = `<span style="color:var(--danger, red);" title="${escapeHtml(err.message)}">❌ فشل</span>`;
+          if (stEl) stEl.innerHTML = `<span style="color:var(--danger, red);" title="${escapeHtml(lastErr.message)}">❌ فشل</span>`;
+          const why = guard.fail(lastErr);
+          if (why) { haltReason = why; st.stop = true; }
         }
       }
 
@@ -2388,7 +2439,8 @@ async function arkkanExamBoxRun({ name, prefix, getRows, startSel, stopSel, prog
   if (wrap) wrap.style.display = 'none';
   arkkanExamReleaseRunLock();
   renderArkkanExamsTable();
-  showToast(compare
+  if (haltReason) showToast(`⏸ توقف التشغيل تلقائياً بعد ${done}/${rowsTotal}: ${haltReason}. الباقون لم يُلمسوا — أعد التشغيل للمتابعة`, 'error');
+  else showToast(compare
     ? `${doneMsg}: ${updated} حُدِّثت تلقائياً، ${same} مطابق، ${failed} فشل${skipped ? `، ${skipped} تجاوز (فُحص حديثاً)` : ''}`
       + (changes.length ? ` · تغيّرت حالة ${changes.length}` : ' · لا تغيّر في النجاح/الرسوب')
     : `${doneMsg}: ${updated} محدّث، ${failed} فشل، ${skipped} تخطّي (بلا تغيير)`
