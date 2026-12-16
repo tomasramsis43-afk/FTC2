@@ -19,6 +19,10 @@ const setLang = (l) => {
 };
 
 renderStructure(doc);
+
+// hero video: autoplay unless the visitor prefers reduced motion
+const hv = doc.getElementById('hero-video');
+if (!reduced) { hv.autoplay = true; hv.play().catch(() => {}); }
 setLang(lang);
 initContact(doc, win, CONFIG, () => lang);
 doc.getElementById('lang').addEventListener('click', () => setLang(lang === 'en' ? 'ar' : 'en'));
@@ -35,9 +39,8 @@ else win.addEventListener('load', startMotion, { once: true });
     const { detectQuality, mountScene } = await import('./scenes/engine.js');
     const quality = detectQuality(win);
     if (quality === 'none') { doc.documentElement.classList.add('no-webgl'); return; }
-    const { buildHero } = await import('./scenes/hero.js');
     const P = await import('./scenes/products.js');
-    const builders = { hero: [buildHero, 11], hospital: [P.buildHospital, 9], nabd: [P.buildNabd, 10], erp: [P.buildErp, 13], iptv: [P.buildIptv, 10] };
+    const builders = { hospital: [P.buildHospital, 9], nabd: [P.buildNabd, 10], erp: [P.buildErp, 13], iptv: [P.buildIptv, 10] };
     doc.querySelectorAll('canvas[data-scene]').forEach((cv) => {
       const [build, distance] = builders[cv.dataset.scene] || [];
       if (!build) return;

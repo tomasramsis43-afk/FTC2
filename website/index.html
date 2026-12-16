@@ -28,7 +28,13 @@
 
 <main>
   <section id="hero">
-    <canvas data-scene="hero" aria-hidden="true"></canvas>
+    <div class="hero-media" aria-hidden="true">
+      <video id="hero-video" poster="assets/video/hero.webp" muted loop playsinline preload="auto">
+        <source src="assets/video/hero-sm.mp4" type="video/mp4" media="(max-width: 800px)">
+        <source src="assets/video/hero.mp4" type="video/mp4">
+      </video>
+    </div>
+    <div class="hero-chips" id="hero-chips" aria-hidden="true"></div>
     <div class="hero-in">
       <p class="kicker reveal"><bdi data-bind="brandName">Trova org</bdi> · <span data-i18n="heroKicker">Four products, one world</span></p>
       <h1 class="reveal"><span data-i18n="heroTitleA">Software that</span> <span class="grad" data-i18n="heroTitleB">runs your organization</span> <span data-i18n="heroTitleC">from day one</span></h1>
@@ -47,6 +53,20 @@
     <div class="wrap">
       <h2 id="products-h" class="reveal" data-i18n="productsH">Pick the world that fits you</h2>
       <div class="cards" id="cards"></div>
+    </div>
+  </section>
+
+  <section id="reel" aria-labelledby="reel-h">
+    <div class="wrap">
+      <div class="reel reveal">
+        <video id="reel-video" src="assets/video/showreel.mp4" poster="assets/video/showreel.webp" muted loop playsinline preload="metadata" aria-hidden="true"></video>
+        <div class="reel-txt">
+          <p class="eyebrow" data-i18n="reelKicker">See it in action</p>
+          <h2 id="reel-h" data-i18n="reelH">Built for the people who run the place.</h2>
+          <p data-i18n="reelLead"></p>
+        </div>
+        <button class="reel-btn" id="reel-btn" type="button" data-i18n-label="pause" aria-label="Pause video"><span class="ico" aria-hidden="true"></span></button>
+      </div>
     </div>
   </section>
 

@@ -13,6 +13,7 @@ export const UI = {
     ctaExplore: 'Explore products', ctaTalk: 'Talk to us', scrollHint: 'Scroll to products',
     productsH: 'Pick the world that fits you', discover: 'Discover', demoFor: 'Request a demo',
     whyH: 'Why Trova org?',
+    reelKicker: 'See it in action', reelH: 'Built for the people who run the place.', reelLead: 'Teams plan, decide and move faster when every number is in one place.', pause: 'Pause video', play: 'Play video',
     peopleKicker: 'In real life', peopleH: 'Real teams. Real work.', peopleLead: 'Doctors, trainers, finance teams and families use Trova every day. Hover or tap a story.', open: 'See product',
     stepsKicker: 'How we work', stepsH: 'From first call to go-live', faqH: 'Frequently asked questions',
     ctaBandH: 'Let’s build your organization’s next chapter.', ctaBandLead: 'One team, four products, built for the way you work.',
@@ -34,6 +35,7 @@ export const UI = {
     ctaExplore: 'اكتشف المنتجات', ctaTalk: 'كلّمنا', scrollHint: 'انزل للمنتجات',
     productsH: 'اختار العالم اللي يناسبك', discover: 'اكتشف', demoFor: 'اطلب عرض',
     whyH: 'ليه Trova org؟',
+    reelKicker: 'شوفه وهو شغال', reelH: 'متصمم للناس اللي بتدير المكان.', reelLead: 'الفرق بتخطط وتقرر وتتحرك أسرع لما كل الأرقام تبقى في مكان واحد.', pause: 'إيقاف الفيديو', play: 'تشغيل الفيديو',
     peopleKicker: 'في الواقع', peopleH: 'فرق حقيقية. شغل حقيقي.', peopleLead: 'أطباء ومدربين وفرق حسابات وعائلات بيستخدموا Trova كل يوم. مرّر أو اضغط على أي قصة.', open: 'شوف المنتج',
     stepsKicker: 'طريقة شغلنا', stepsH: 'من أول مكالمة لحد التشغيل', faqH: 'أسئلة شائعة',
     ctaBandH: 'يلا نبني الفصل الجاي لمؤسستك.', ctaBandLead: 'فريق واحد، أربع منتجات، متصممين على طريقة شغلك.',
@@ -50,7 +52,7 @@ export const UI = {
 
 export const PRODUCTS = [
   {
-    id: 'hospital', photo: 'assets/people/hospital.webp', alt: { en: 'A doctor reviewing patient records on a tablet', ar: 'طبيب بيراجع ملف مريض على التابلت' }, device: 'laptop',
+    id: 'hospital', photo: 'assets/video/hospital.webp', video: 'assets/video/hospital.mp4', alt: { en: 'A doctor reviewing patient records on a tablet', ar: 'طبيب بيراجع ملف مريض على التابلت' }, device: 'laptop',
     color: { primary: '#8DB9F0', secondary: '#E9E8F8', ink: '#2F6DB5' },
     en: {
       name: 'Trova Hospital', kicker: 'For hospitals & medical centers', tagline: 'Your entire hospital on one screen',
@@ -68,7 +70,7 @@ export const PRODUCTS = [
     },
   },
   {
-    id: 'nabd', photo: 'assets/people/training.webp', alt: { en: 'Trainees working on laptops in a training session', ar: 'متدربين شغالين على اللابتوب في جلسة تدريب' }, device: 'laptop',
+    id: 'nabd', photo: 'assets/video/training.webp', video: 'assets/video/training.mp4', alt: { en: 'Trainees working on laptops in a training session', ar: 'متدربين شغالين على اللابتوب في جلسة تدريب' }, device: 'laptop',
     color: { primary: '#F5B69E', secondary: '#8DB9F0', ink: '#B4583A' },
     en: {
       name: 'Trova Training Center', kicker: 'For training centers', tagline: 'Feel the pulse of your training center in seconds',

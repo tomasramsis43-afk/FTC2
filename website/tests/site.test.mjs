@@ -73,3 +73,24 @@ test('buildWhatsAppUrl strips non-digits and encodes Arabic', () => {
   assert.ok(url.startsWith('https://wa.me/201559287757?text='));
   assert.ok(url.includes(encodeURIComponent('أحمد')));
 });
+
+test('showreel video plays when visible and the button pauses it', async () => {
+  const { page, errors, close } = await openPage();
+  try {
+    await page.evaluate(() => document.getElementById('reel').scrollIntoView({ behavior: 'instant' }));
+    await page.waitForFunction(() => !document.getElementById('reel-video').paused, null, { timeout: 5000 });
+    await page.click('#reel-btn');
+    assert.equal(await page.evaluate(() => document.getElementById('reel-video').paused), true);
+    assert.equal(await page.getAttribute('#reel-btn', 'aria-label'), 'Play video');
+    assert.deepEqual(errors, []);
+  } finally { await close(); }
+});
+
+test('reduced motion: showreel does not autoplay', async () => {
+  const { page, close } = await openPage({ reducedMotion: 'reduce' });
+  try {
+    await page.evaluate(() => document.getElementById('reel').scrollIntoView({ behavior: 'instant' }));
+    await page.waitForTimeout(800);
+    assert.equal(await page.evaluate(() => document.getElementById('reel-video').paused), true);
+  } finally { await close(); }
+});
