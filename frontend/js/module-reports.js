@@ -989,9 +989,10 @@ function buildCashFlowStatement(from, to){
   const netFinancing = finIn - finOut;
   const netChange = netOperating + netInvesting + netFinancing;
   const priorDay = addDaysISO(from, -1);
-  const beginCash = balanceOfAsOf('vault', priorDay) + balanceOfAsOf('bank', priorDay) + balanceOfAsOf('network', priorDay) + balanceOfAsOf('network2', priorDay);
-  const endCash = balanceOfAsOf('vault', to) + balanceOfAsOf('bank', to) + balanceOfAsOf('network', to) + balanceOfAsOf('network2', to);
-  return { opIn, opReturns, opOut, netOperating, invOut, netInvesting, finIn, finOut, netFinancing, netChange, beginCash, endCash };
+  const boxes = CASH_BOXES.map(b=>({ ...b, begin: balanceOfAsOf(b.dest, priorDay), end: balanceOfAsOf(b.dest, to) }));
+  const beginCash = boxes.reduce((s,b)=>s+b.begin, 0);
+  const endCash = boxes.reduce((s,b)=>s+b.end, 0);
+  return { opIn, opReturns, opOut, netOperating, invOut, netInvesting, finIn, finOut, netFinancing, netChange, beginCash, endCash, boxes };
 }
 function renderCashFlowTable(from, to){
   const table = $('#acc-cashflow-table');
@@ -1014,6 +1015,8 @@ function renderCashFlowTable(from, to){
     ${accRow('صافي التغيّر في النقدية خلال الفترة', cf.netChange, {total:true})}
     ${accRow('رصيد النقدية في بداية الفترة', cf.beginCash, {indent:true})}
     ${accRow('رصيد النقدية في نهاية الفترة (فعلياً)', cf.endCash, {total:true})}
+    ${accHeaderRow('تفصيل الصناديق (بداية الفترة ← نهاية الفترة)')}
+    ${cf.boxes.map(b=>`<tr style="color:var(--text-muted);"><td style="padding-right:22px;">${escapeHtml(b.name)}</td><td class="mono" style="text-align:left;">${fmt(b.begin)} ← ${fmt(b.end)} <span style="color:${b.end-b.begin<0?'var(--red)':'var(--teal)'};">(${b.end-b.begin>=0?'+':''}${fmt(b.end-b.begin)})</span></td></tr>`).join('')}
   </tbody>`;
   const expected = cf.beginCash + cf.netChange;
   const diff = cf.endCash - expected;
@@ -1142,6 +1145,36 @@ $('#btn-print-ap')?.addEventListener('click', ()=>{
   renderAPAging(asOf);
   printAccountingReport(`ذمم الموردين الدائنة كما في ${formatDateDisplay(asOf)||asOf}`, '#ap-table');
 });
+
+/* الصناديق الأربعة: كل صندوق منفصل برصيده وحسابه في دليل الحسابات */
+const CASH_BOXES = [
+  { dest:'vault',    code:'1000', name:'الخزنة (كاش)',  color:'gold' },
+  { dest:'bank',     code:'1010', name:'البنك',         color:'teal' },
+  { dest:'network',  code:'1020', name:'شبكة المركز',   color:'navy' },
+  { dest:'network2', code:'1030', name:'شبكة المستوصف', color:'purple' },
+];
+function renderAccBoxCards(from, to, asOf){
+  const el = $('#acc-box-cards');
+  if(!el) return;
+  const priorDay = addDaysISO(from, -1);
+  el.innerHTML = CASH_BOXES.map(b=>{
+    const end = balanceOfAsOf(b.dest, asOf);
+    const begin = balanceOfAsOf(b.dest, priorDay);
+    const change = end - begin;
+    const ledger = (typeof deAccountBalanceByCode==='function') ? deAccountBalanceByCode(b.code, asOf) : null;
+    const matched = ledger===null || Math.abs(ledger - end) < 1;
+    const ledgerLine = ledger===null ? '' : (matched
+      ? `<span style="color:var(--teal);">✓ مطابق لحساب ${b.code}</span>`
+      : `<span style="color:var(--red);" title="رصيد الحساب ${b.code} في القيد المزدوج: ${fmt(ledger)}">⚠ القيد المزدوج ${fmt(ledger)}</span>`);
+    return `<div class="card acc-box-card acc-box-${b.dest}">
+      <div class="k">${escapeHtml(b.name)} <span class="mono" style="opacity:.6; font-size:11px;">${b.code}</span></div>
+      <div class="v ${end<0?'red':b.color}">${fmt(end)}</div>
+      <div style="font-size:11.5px; color:var(--text-muted); margin-top:4px; line-height:1.7;">
+        حركة الفترة: <b class="mono" style="color:${change<0?'var(--red)':'var(--teal)'};">${change>=0?'+':''}${fmt(change)}</b><br>${ledgerLine}
+      </div>
+    </div>`;
+  }).join('');
+}
 
 function renderAccSummaryCards(bs, ni, rev, exp){
   $('#acc-summary-cards').innerHTML = `
@@ -1379,6 +1412,7 @@ function renderAccounting(){
   const bs = buildBalanceSheet(asOf);
   const incomeStmt = renderIncomeStatementTable(from, to);
   renderAccSummaryCards(bs, incomeStmt.netIncome, incomeStmt.netRevenue, incomeStmt.totalExpense);
+  renderAccBoxCards(from, to, asOf);
   renderBalanceSheetTable(asOf, bs);
   renderVatReturnTable(from, to);
   renderCashFlowTable(from, to);

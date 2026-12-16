@@ -252,7 +252,9 @@ function repairOrphanedJournalDEAccountRefs(){
       if(p){
         const expected = ['5000'];
         if(num(p.taxAmount) > 0) expected.push('2100');
-        expected.push(p.status === 'paid' ? '1000' : '2000');
+        const paidVia = (p.vaultTxId && typeof vaultTx !== 'undefined' && vaultTx) ? vaultTx.find(t => t.id === p.vaultTxId) : null;
+        const paidCode = (paidVia && typeof cashBoxAccountCode === 'function') ? cashBoxAccountCode(paidVia.destination) : '1000';
+        expected.push(p.status === 'paid' ? paidCode : '2000');
         if(expected.length === lines.length){
           expected.forEach((code, i)=>{ if(fix(lines, i, code)) changed++; });
         }
