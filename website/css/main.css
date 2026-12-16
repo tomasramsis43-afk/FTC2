@@ -40,7 +40,8 @@ bdi{unicode-bidi:isolate}
   border-radius:999px;transition:background .3s,box-shadow .3s}
 .nav.scrolled{background:rgba(255,255,255,.78);backdrop-filter:blur(16px);box-shadow:0 12px 40px -20px rgba(46,42,107,.45)}
 .brand{display:flex;align-items:center;gap:10px;font:800 20px var(--head);text-decoration:none;color:var(--ink)}
-.logo{width:30px;height:30px;border-radius:10px;background:conic-gradient(from 45deg,var(--blue),var(--lav),var(--peach),var(--indigo),var(--blue));box-shadow:0 6px 18px rgba(46,42,107,.3);animation:spin 10s linear infinite}
+.logo{width:30px;height:30px;display:block;transition:transform .8s cubic-bezier(.2,.8,.2,1)}
+.brand:hover .logo{transform:rotate(90deg)}
 @keyframes spin{to{transform:rotate(360deg)}}
 .nav nav{display:flex;gap:28px;margin-inline-start:auto}
 .nav nav a{text-decoration:none;color:var(--ink);font-weight:600;padding:10px 0;opacity:.8}
