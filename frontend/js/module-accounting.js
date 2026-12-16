@@ -1671,6 +1671,7 @@ function renderDoubleEntryModule(){
   renderGeneralLedgerDE();
   if($('#tb2-asof') && !$('#tb2-asof').value) $('#tb2-asof').value = todayISO();
   renderTrialBalanceDE2();
+  if(typeof renderJournalTable==='function' && $('#acc-journal-body')) renderJournalTable(); // القيود اليدوية انتقلت لشاشة الدليل
 }
 
 function csvDownload(filename, rows){
@@ -1692,9 +1693,18 @@ $('#btn-export-balance')?.addEventListener('click', ()=>{
   const { asOf } = accSelectedRange();
   csvDownload(`الميزانية_العمومية_حتى_${asOf}.csv`, tableToRows('#acc-balance-table'));
 });
+/* ميزان المراجعة الوحيد في البرنامج: المبني من القيود المزدوجة (شاشة دليل الحسابات) */
+function trialBalanceDERows(asOf){
+  const prev = $('#tb2-asof') ? $('#tb2-asof').value : null;
+  if($('#tb2-asof') && asOf) $('#tb2-asof').value = asOf;
+  renderTrialBalanceDE2();
+  const rows = tableToRows('#tb2-table-body').filter(r=>r.length>=5);
+  if($('#tb2-asof') && asOf){ $('#tb2-asof').value = prev; renderTrialBalanceDE2(); }
+  return rows;
+}
 $('#btn-export-trial')?.addEventListener('click', ()=>{
-  const { asOf } = accSelectedRange();
-  const rows = [['الحساب','التصنيف','مدين','دائن'], ...tableToRows('#acc-trial-body')];
+  const asOf = $('#tb2-asof')?.value || todayISO();
+  const rows = [['الرمز','الحساب','التصنيف','مدين','دائن'], ...trialBalanceDERows()];
   csvDownload(`ميزان_المراجعة_حتى_${asOf}.csv`, rows);
 });
 
@@ -1704,8 +1714,9 @@ function printAccountingReport(title, tableSel, opts){
   const table = document.querySelector(tableSel);
   if(!table){ showToast('تعذّر إيجاد التقرير للطباعة'); return; }
   const ci = settings.centerInfo || DEFAULT_SETTINGS.centerInfo;
-  const { from, to, asOf } = accSelectedRange();
-  const periodLine = opts.asOfOnly
+  const r = accSelectedRange();
+  const from = r.from, to = r.to, asOf = opts.asOf || r.asOf;
+  const periodLine = opts.periodLine ? opts.periodLine : opts.asOfOnly
     ? `كأرصدة تراكمية حتى: <b>${escapeHtml(formatDateDisplay(asOf))}</b>`
     : `عن الفترة: <b>${escapeHtml(formatDateDisplay(from))}</b> إلى <b>${escapeHtml(formatDateDisplay(to))}</b>`;
   const today = new Date().toLocaleDateString('ar-SA-u-nu-latn');
@@ -1729,8 +1740,11 @@ function printAccountingReport(title, tableSel, opts){
 }
 $('#btn-print-income')?.addEventListener('click', ()=> printAccountingReport('قائمة الدخل (الأرباح والخسائر)', '#acc-income-table'));
 $('#btn-print-balance')?.addEventListener('click', ()=> printAccountingReport('الميزانية العمومية (قائمة المركز المالي)', '#acc-balance-table', {asOfOnly:true}));
-$('#btn-print-quarterly')?.addEventListener('click', ()=> printAccountingReport('مقارنة ربع سنوية للسنة المالية', '#acc-quarterly-table'));
-$('#btn-print-trial')?.addEventListener('click', ()=> printAccountingReport('ميزان المراجعة', '#acc-trial-table', {asOfOnly:true}));
+$('#btn-print-quarterly')?.addEventListener('click', ()=>{
+  const y = $('#quarterly-year')?.value || String(new Date().getFullYear());
+  printAccountingReport('مقارنة ربع سنوية للسنة المالية', '#acc-quarterly-table', { periodLine: `السنة المالية: <b>${escapeHtml(y)}</b>` });
+});
+$('#btn-print-trial')?.addEventListener('click', ()=> printAccountingReport('ميزان المراجعة (من القيود اليومية المزدوجة)', '#tb2-table', {asOfOnly:true, asOf: $('#tb2-asof')?.value || todayISO()}));
 /* جداول تفاصيل الفواتير (مبيعات ثم مردودات ثم مشتريات) لطباعة الإقرار الضريبي: رقم الفاتورة، تاريخ الفاتورة، الضريبة، القيمة بدون الضريبة فقط */
 function buildVatDetailTablesHtml(r){
   const salesBody = r.salesRows.map(c=>{
@@ -1797,8 +1811,9 @@ $('#btn-export-accounting-full')?.addEventListener('click', ()=>{
   const incomeRows = tableToRows('#acc-income-table').map(r=>({'البند':r[0], 'القيمة':r[1]}));
   const balanceRows = tableToRows('#acc-balance-table').map(r=>({'البند':r[0], 'القيمة':r[1]}));
   const cashflowRows = tableToRows('#acc-cashflow-table').map(r=>({'البند':r[0], 'القيمة':r[1]}));
-  const trialRows = [['الحساب','التصنيف','مدين','دائن'], ...tableToRows('#acc-trial-body')].map(r=>({'الحساب':r[0],'التصنيف':r[1],'مدين':r[2],'دائن':r[3]}));
-  const quarterlyRows = tableToRows('#acc-quarterly-table').map(r=>({'البند':r[0], 'الربع 1':r[1], 'الربع 2':r[2], 'الربع 3':r[3], 'الربع 4':r[4], 'الإجمالي':r[5]}));
+  const { asOf } = accSelectedRange();
+  const trialRows = trialBalanceDERows(asOf).map(r=>({'الرمز':r[0],'الحساب':r[1],'التصنيف':r[2],'مدين':r[3],'دائن':r[4]}));
+  const quarterlyRows = quarterlyRowsForExport(String(year)).map(r=>({'البند':r[0], 'الربع 1':r[1], 'الربع 2':r[2], 'الربع 3':r[3], 'الربع 4':r[4], 'الإجمالي':r[5]}));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(incomeRows), 'قائمة الدخل');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(balanceRows), 'الميزانية العمومية');
@@ -1903,8 +1918,8 @@ function gsCommandItems(){
     ()=> document.querySelector('nav.tabs button[data-view="clients"]')?.click());
   pushAct('#btn-fab-quickadd', 'money', 'حركة مالية جديدة', 'حركة مالية قبض صرف إيراد مصروف خزنة vault',
     null);
-  pushAct('#btn-add-journal', 'ledger', 'قيد يومية جديد', 'قيد يومية محاسبة دفتر journal',
-    ()=> document.querySelector('nav.tabs button[data-view="accounting"]')?.click());
+  pushAct('#btn-add-journal', 'ledger', 'قيد يدوي (تسوية محاسبية)', 'قيد يدوي تسوية إهلاك مستحق محاسبة دفتر journal',
+    ()=> document.querySelector('nav.tabs button[data-view="ledger"]')?.click());
   pushAct('#btn-theme-toggle', 'theme', 'تبديل الوضع الليلي/النهاري', 'وضع ليلي نهاري ثيم مظهر dark theme',
     null);
   pushAct('#btn-shortcuts-help', 'kbd', 'اختصارات لوحة المفاتيح', 'اختصارات مساعدة لوحة مفاتيح keyboard',

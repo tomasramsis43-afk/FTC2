@@ -306,12 +306,12 @@ function renderSmartAlerts(){
     alerts.push({key:'overdue-bags', level:'red', icon:'shopping_bag', text:`${overdueBags.length} حقيبة مطلوب شراؤها تجاوزت ${overdueDays} يوم بدون شراء`, view:'clients'});
   }
 
-  // ٢) انخفاض رصيد الخزنة + البنك عن الحد الأدنى
+  // ٢) انخفاض رصيد الصناديق الأربعة (خزنة + بنك + شبكة المركز + شبكة المستوصف) عن الحد الأدنى
   const today = todayISO();
-  const liquid = balanceOfAsOf('vault', today) + balanceOfAsOf('bank', today);
+  const liquid = ['vault','bank','network','network2'].reduce((s,d)=>s+balanceOfAsOf(d, today), 0);
   const threshold = settings.lowBalanceThreshold ?? 5000;
   if(isLowLiquidity(liquid, threshold)){
-    alerts.push({key:'low-balance', level:'red', icon:'payments', text:`رصيد الخزنة والبنك (${fmt(liquid)}) أقل من الحد الأدنى المحدد (${fmt(threshold)})`, view:'vault'});
+    alerts.push({key:'low-balance', level:'red', icon:'payments', text:`رصيد الصناديق الأربعة (${fmt(liquid)}) أقل من الحد الأدنى المحدد (${fmt(threshold)})`, view:'vault'});
   }
 
   // ٣) اقتراب انتهاء الترخيص

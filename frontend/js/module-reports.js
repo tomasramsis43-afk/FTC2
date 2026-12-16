@@ -12,15 +12,16 @@ function allTimeTotals(){
 }
 function renderBudget(){
   const t = allTimeTotals();
+  const boxesTotal = ['vault','bank','network','network2'].reduce((s,d)=>s+balanceOf(d),0);
+  const ar = buildARAging(todayISO());
+  const ni = netIncomeOf(null, null);
   $('#budget-cards').innerHTML = `
-    <div class="card"><div class="k">إجمالي الإيرادات (كل الفترة)</div><div class="v teal">${fmt(t.income)}</div></div>
-    <div class="card"><div class="k">إجمالي المصروفات (كل الفترة)</div><div class="v red">${fmt(t.expense)}</div></div>
-    <div class="card"><div class="k">صافي الربح / الخسارة</div><div class="v ${t.net<0?'red':'gold'}">${fmt(t.net)}</div></div>
-    <div class="card"><div class="k">رصيد الخزنة (كاش)</div><div class="v ${balanceOf('vault')<0?'red':''}">${fmt(balanceOf('vault'))}</div></div>
-    <div class="card"><div class="k">رصيد البنك</div><div class="v ${balanceOf('bank')<0?'red':'teal'}">${fmt(balanceOf('bank'))}</div></div>
-    <div class="card"><div class="k">رصيد شبكة المركز</div><div class="v ${balanceOf('network')<0?'red':'gold'}">${fmt(balanceOf('network'))}</div></div>
-    <div class="card"><div class="k">رصيد شبكة المستوصف</div><div class="v ${balanceOf('network2')<0?'red':'gold'}">${fmt(balanceOf('network2'))}</div></div>
-    <div class="card"><div class="k">إجمالي المتبقي على العملاء (ذمم)</div><div class="v red">${fmt(t.totalRemaining)}</div></div>
+    <div class="card"><div class="k">إجمالي المقبوضات (كل الفترة)</div><div class="v teal">${fmt(t.income)}</div></div>
+    <div class="card"><div class="k">إجمالي المدفوعات (كل الفترة)</div><div class="v red">${fmt(t.expense)}</div></div>
+    <div class="card"><div class="k">صافي حركة الصناديق</div><div class="v ${t.net<0?'red':'gold'}">${fmt(t.net)}</div></div>
+    <div class="card"><div class="k">صافي الربح (قائمة الدخل)</div><div class="v ${ni<0?'red':'teal'}">${fmt(ni)}</div></div>
+    <div class="card"><div class="k">إجمالي أرصدة الصناديق الأربعة</div><div class="v ${boxesTotal<0?'red':'navy'}">${fmt(boxesTotal)}</div></div>
+    <div class="card"><div class="k">إجمالي المتبقي على العملاء (ذمم)</div><div class="v red">${fmt(ar.total)}</div></div>
     <div class="card"><div class="k">عدد العملاء المسجّلين إجمالاً</div><div class="v">${clients.length}</div></div>
     <div class="card"><div class="k">حصيلة الحقائب من العملاء</div><div class="v">${fmt(t.bagCollected)}</div></div>
     <div class="card"><div class="k">إجمالي المصروف على الحقائب</div><div class="v gold">${fmt(t.bagSpent)}</div></div>
@@ -55,7 +56,8 @@ function courseProfitabilityData(){
     countByType[t] = (countByType[t]||0) + 1;
   });
   const totalRev = Object.values(revByType).reduce((a,b)=>a+b,0);
-  const totalExpenses = vaultTx.filter(t=>t.type==='out').reduce((s,t)=>s+num(t.amount),0);
+  // مصروفات قائمة الدخل (تشغيلية + إهلاك + مستحقات) — بدون تمويل الحقائب والمسحوبات والقروض والمرتجعات
+  const totalExpenses = (function(){ const d = pnlData(null, null); return d.totalExpense + d.dep + d.acc; })();
   return Object.entries(revByType).map(([type, rev])=>{
     const share = totalRev>0 ? rev/totalRev : 0;
     const allocExpense = totalExpenses * share;
@@ -79,41 +81,21 @@ function renderCourseProfitability(){
 }
 
 /* ============ تقرير أعمار الديون (Aging / Collections) ============ */
-function agingBuckets(){
-  const buckets = {b0_30:[], b31_60:[], b61_90:[], b90p:[]};
-  clients.filter(c=>!c.suspended && !c.cancelled && remaining(c)>0).forEach(c=>{
-    const days = daysSinceDate(c.date);
-    const r = remaining(c);
-    const entry = {c, r, days};
-    if(days<=30) buckets.b0_30.push(entry);
-    else if(days<=60) buckets.b31_60.push(entry);
-    else if(days<=90) buckets.b61_90.push(entry);
-    else buckets.b90p.push(entry);
-  });
-  return buckets;
-}
+/* أعمار الديون في شاشة التقارير مبنية على نفس دالة شاشة المحاسبة (buildARAging) — تاريخ
+   الاستحقاق مع مهلة ائتمان الشركات والمدفوع الفعلي حتى اليوم — حتى لا يظهر رقمان مختلفان. */
 function renderAgingReport(){
   const cardsEl = $('#aging-summary-cards');
   const tbody = $('#aging-table-body');
   if(!cardsEl && !tbody) return;
-  const b = agingBuckets();
-  const sumOf = arr => arr.reduce((s,x)=>s+x.r,0);
-  if(cardsEl){
-    cardsEl.innerHTML = `
-      <div class="card"><div class="k">0-30 يوم</div><div class="v">${fmt(sumOf(b.b0_30))}</div></div>
-      <div class="card"><div class="k">31-60 يوم</div><div class="v gold">${fmt(sumOf(b.b31_60))}</div></div>
-      <div class="card"><div class="k">61-90 يوم</div><div class="v gold">${fmt(sumOf(b.b61_90))}</div></div>
-      <div class="card"><div class="k">أكثر من 90 يوم</div><div class="v red">${fmt(sumOf(b.b90p))}</div></div>
-    `;
-  }
+  const data = buildARAging(todayISO());
+  if(cardsEl) cardsEl.innerHTML = agingCardsHtml(data);
   if(tbody){
-    const all = [...b.b0_30, ...b.b31_60, ...b.b61_90, ...b.b90p].sort((x,y)=>y.days-x.days);
-    tbody.innerHTML = all.map(x=> `<tr>
-      <td>${escapeHtml(x.c.name||'')}</td>
-      <td>${escapeHtml(x.c.phone||'')}</td>
-      <td>${escapeHtml(x.c.date||'')}</td>
-      <td class="mono">${x.days}</td>
-      <td class="mono" style="color:${x.days>90?'var(--red)':''};">${fmt(x.r)}</td>
+    tbody.innerHTML = data.rows.map(r=> `<tr>
+      <td>${escapeHtml(r.name)}</td>
+      <td>${escapeHtml(r.phone)}</td>
+      <td>${escapeHtml(formatDateDisplay(r.dueDate)||r.dueDate||'')}</td>
+      <td class="mono">${r.days}</td>
+      <td class="mono" style="color:${r.days>90?'var(--red)':''};">${fmt(r.amount)}</td>
     </tr>`).join('') || `<tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:12px;">لا توجد ذمم متبقية 🎉</td></tr>`;
   }
 }
@@ -130,8 +112,9 @@ function lastCompleteMonthKey(){
   return `${prev[0]}-${String(prev[1]+1).padStart(2,'0')}`;
 }
 function monthSummaryData(key){
-  const income = vaultTx.filter(t=>t.type==='in' && (t.date||'').slice(0,7)===key).reduce((s,t)=>s+num(t.amount),0);
-  const expense = vaultTx.filter(t=>t.type==='out' && vaultTxCountsTowardBalance(t) && (t.date||'').slice(0,7)===key).reduce((s,t)=>s+num(t.amount),0);
+  const income = vaultTx.filter(t=>t.type==='in' && vaultTxCountsTowardBalance(t) && (t.date||'').slice(0,7)===key).reduce((s,t)=>s+num(t.amount),0);
+  const expense = vaultTx.filter(t=>t.type==='out' && (t.date||'').slice(0,7)===key).reduce((s,t)=>s+num(t.amount),0);
+  const pnl = pnlData(`${key}-01`, `${key}-31`);
   const regCount = clients.filter(c=>!c.suspended && (c.date||'').slice(0,7)===key).length;
   const byType = {};
   clients.filter(c=>!c.cancelled && (c.date||'').slice(0,7)===key).forEach(c=>{
@@ -140,7 +123,7 @@ function monthSummaryData(key){
   });
   const topType = Object.entries(byType).sort((a,b)=>b[1]-a[1])[0] || null;
   const totalOutstanding = clients.filter(c=>!c.suspended && !c.cancelled).reduce((s,c)=>s+remaining(c),0);
-  return { key, income, expense, net: income-expense, regCount, topType, totalOutstanding };
+  return { key, income, expense, net: income-expense, regCount, topType, totalOutstanding, netRevenue: pnl.netRevenue, netIncome: pnl.netIncome };
 }
 function monthSummaryText(key){
   const d = monthSummaryData(key);
@@ -148,9 +131,10 @@ function monthSummaryText(key){
   const centerName = (settings.centerInfo && settings.centerInfo.name) || '';
   let text = `📊 ملخص ${label}${centerName?' — '+centerName:''}\n\n`;
   text += `👥 عدد التسجيلات: ${d.regCount}\n`;
-  text += `💵 إجمالي الإيرادات: ${fmt(d.income)}\n`;
-  text += `💸 إجمالي المصروفات: ${fmt(d.expense)}\n`;
-  text += `📈 الصافي: ${fmt(d.net)}\n`;
+  text += `💵 المقبوضات (كل ما دخل الصناديق): ${fmt(d.income)}\n`;
+  text += `💸 المدفوعات (كل ما خرج من الصناديق): ${fmt(d.expense)}\n`;
+  text += `🔄 صافي حركة الصناديق: ${fmt(d.net)}\n`;
+  text += `📈 صافي الربح (قائمة الدخل): ${fmt(d.netIncome)}\n`;
   if(d.topType) text += `🏆 الأعلى تسجيلاً: ${d.topType[0]}\n`;
   text += `⏳ إجمالي الذمم المتبقية على العملاء (تراكمي حتى الآن): ${fmt(d.totalOutstanding)}\n`;
   return text;
@@ -473,8 +457,10 @@ function yoyData(year){
     const prevKey = `${year-1}-${String(m).padStart(2,'0')}`;
     const cur = monthSummaryData(key);
     const prev = monthSummaryData(prevKey);
-    const growth = prev.income>0 ? ((cur.income-prev.income)/prev.income*100) : (cur.income>0 ? null : 0);
-    rows.push({ label: MONTH_NAMES_AR_SHORT[m-1], curIncome: cur.income, prevIncome: prev.income, growth, curReg: cur.regCount, prevReg: prev.regCount });
+    // إيراد الدورات من قائمة الدخل (أساس الاستحقاق) وليس كل المقبوضات النقدية
+    const curRev = cur.netRevenue, prevRev = prev.netRevenue;
+    const growth = prevRev>0 ? ((curRev-prevRev)/prevRev*100) : (curRev>0 ? null : 0);
+    rows.push({ label: MONTH_NAMES_AR_SHORT[m-1], curIncome: curRev, prevIncome: prevRev, growth, curReg: cur.regCount, prevReg: prev.regCount });
   }
   return rows;
 }
@@ -511,7 +497,8 @@ $('#btn-export-yoy')?.addEventListener('click', ()=>{
 /* ============ حاسبة نقطة التعادل (Break-even) ============ */
 function suggestedFixedCost(){
   const keys = lastNMonthKeys(3);
-  const totals = keys.map(k=> vaultTx.filter(t=>t.type==='out' && (t.date||'').slice(0,7)===k).reduce((s,t)=>s+num(t.amount),0));
+  // متوسط مصروفات قائمة الدخل (بدون تمويل الحقائب والمسحوبات والقروض والمرتجعات)
+  const totals = keys.map(k=> Object.values(expenseBreakdown(`${k}-01`, `${k}-31`)).reduce((a,b)=>a+b,0));
   return totals.length ? Math.round(totals.reduce((a,b)=>a+b,0)/totals.length) : 0;
 }
 function avgRevenuePerClient(){
@@ -557,18 +544,19 @@ function renderReports(){
   renderAgingReport();
   renderYoY();
   renderBreakeven();
-  renderPnL($('#rp-from').value, $('#rp-to').value);
-  const rows = periodFilteredVaultTx();
-  const income = rows.filter(t=>t.type==='in').reduce((s,t)=>s+num(t.amount),0);
-  const expense = rows.filter(t=>t.type==='out').reduce((s,t)=>s+num(t.amount),0);
+  renderQuarterlyComparison();
+  const from = $('#rp-from').value, to = $('#rp-to').value;
+  const { income, expense } = periodCashTotals();
   const cInPeriod = clientsInPeriod();
-  const avgPerClient = cInPeriod.length ? income/cInPeriod.length : 0;
+  const pnl = pnlData(from, to);
+  const avgPerClient = cInPeriod.length ? pnl.netRevenue/cInPeriod.length : 0;
   $('#period-cards').innerHTML = `
-    <div class="card"><div class="k">إيرادات الفترة</div><div class="v teal">${fmt(income)}</div></div>
-    <div class="card"><div class="k">مصروفات الفترة</div><div class="v red">${fmt(expense)}</div></div>
-    <div class="card"><div class="k">صافي الفترة</div><div class="v ${(income-expense)<0?'red':'gold'}">${fmt(income-expense)}</div></div>
+    <div class="card"><div class="k">المقبوضات (وارد الصناديق)</div><div class="v teal">${fmt(income)}</div></div>
+    <div class="card"><div class="k">المدفوعات (صادر الصناديق)</div><div class="v red">${fmt(expense)}</div></div>
+    <div class="card"><div class="k">صافي حركة الصناديق</div><div class="v ${(income-expense)<0?'red':'gold'}">${fmt(income-expense)}</div></div>
+    <div class="card"><div class="k">صافي إيراد الدورات (قائمة الدخل)</div><div class="v navy">${fmt(pnl.netRevenue)}</div></div>
     <div class="card"><div class="k">عدد العملاء المسجّلين بالفترة</div><div class="v">${cInPeriod.length}</div></div>
-    <div class="card"><div class="k">متوسط الإيراد لكل عميل بالفترة</div><div class="v">${fmt(avgPerClient)}</div></div>
+    <div class="card"><div class="k">متوسط إيراد الدورة لكل عميل</div><div class="v">${fmt(avgPerClient)}</div></div>
   `;
   // مقارنة بالفترة السابقة مباشرة (بنفس عدد الأيام)
   const cmp = periodComparison();
@@ -576,9 +564,9 @@ function renderReports(){
   const prevNet = cmp.prevIncome - cmp.prevExpense;
   $('#period-compare-hint').textContent = `مقارنة بالفترة من ${formatDateDisplay(cmp.prevFromISO)} إلى ${formatDateDisplay(cmp.prevToISO)}`;
   $('#period-compare-cards').innerHTML = `
-    <div class="card"><div class="k">الإيرادات</div><div class="v teal">${fmt(income)}</div>${changeBadgePositive(pctChange(income, cmp.prevIncome))}</div>
-    <div class="card"><div class="k">المصروفات</div><div class="v red">${fmt(expense)}</div>${changeBadgeNegative(pctChange(expense, cmp.prevExpense))}</div>
-    <div class="card"><div class="k">الصافي</div><div class="v ${net<0?'red':'gold'}">${fmt(net)}</div>${changeBadgePositive(pctChange(net, prevNet))}</div>
+    <div class="card"><div class="k">المقبوضات</div><div class="v teal">${fmt(income)}</div>${changeBadgePositive(pctChange(income, cmp.prevIncome))}</div>
+    <div class="card"><div class="k">المدفوعات</div><div class="v red">${fmt(expense)}</div>${changeBadgeNegative(pctChange(expense, cmp.prevExpense))}</div>
+    <div class="card"><div class="k">صافي حركة الصناديق</div><div class="v ${net<0?'red':'gold'}">${fmt(net)}</div>${changeBadgePositive(pctChange(net, prevNet))}</div>
     <div class="card"><div class="k">عدد العملاء</div><div class="v">${cInPeriod.length}</div>${changeBadgePositive(pctChange(cInPeriod.length, cmp.prevClients))}</div>
   `;
   // الاتجاهات الشهرية (آخر 12 شهر) — مستقلة عن فلتر الفترة
@@ -600,10 +588,63 @@ function renderReports(){
     </tr>`).join('');
   // دخل المركز حسب نوع الدورة (يحترم فلتر الفترة الحالي)
   drawBars('#chart-report-revenue-course', revenueByCourseType());
-  const catTotals = {};
-  rows.filter(t=>t.type==='out').forEach(t=>{ const k=t.category||'أخرى'; catTotals[k]=(catTotals[k]||0)+num(t.amount); });
+  // نفس تصنيف مصروفات قائمة الدخل (بدون تمويل الحقائب والمسحوبات والقروض والمرتجعات)
+  const catTotals = expenseBreakdown(from, to);
   drawBars('#chart-report-expense', Object.entries(catTotals).sort((a,b)=>b[1]-a[1]).map(([k,v])=>[k, Math.round(v*100)/100]));
 }
+/* مقبوضات/مدفوعات الصناديق في فترة التقارير (أساس نقدي) — نفس قاعدة رصيد الصناديق */
+function periodCashTotals(){
+  const rows = periodFilteredVaultTx();
+  const income = rows.filter(t=>t.type==='in' && vaultTxCountsTowardBalance(t)).reduce((s,t)=>s+num(t.amount),0);
+  const expense = rows.filter(t=>t.type==='out').reduce((s,t)=>s+num(t.amount),0);
+  return { income, expense };
+}
+/* تبويبات داخل لوحات التقارير (المقارنات / الاتجاه الشهري) */
+function selectReportTab(panel, tab){
+  if(!panel) return;
+  panel.querySelectorAll('[data-rtabs] [data-tab]').forEach(b=>{
+    const on = b.dataset.tab===tab;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  panel.querySelectorAll('[data-rpane]').forEach(p=>{ p.hidden = p.dataset.rpane!==tab; });
+}
+document.addEventListener('click', e=>{
+  const b = e.target.closest('[data-rtabs] [data-tab]');
+  if(!b) return;
+  selectReportTab(b.closest('.panel'), b.dataset.tab);
+});
+/* روابط «افتح في شاشة أخرى» (مثلاً من المحاسبة لميزان المراجعة في شاشة الدليل) */
+function gotoViewSection(view, anchor, tab){
+  const navBtn = document.querySelector(`nav.tabs button[data-view="${view}"]`);
+  if(navBtn) navBtn.click();
+  setTimeout(()=>{
+    const el = anchor ? document.querySelector(anchor) : null;
+    if(!el) return;
+    if(tab) selectReportTab(el.closest('.panel') || el, tab);
+    const top = el.getBoundingClientRect().top + window.scrollY - 90;
+    window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+  }, 120);
+}
+document.addEventListener('click', e=>{
+  const a = e.target.closest('.js-goto-view');
+  if(!a) return;
+  e.preventDefault();
+  gotoViewSection(a.dataset.goto, a.dataset.anchor, a.dataset.tab);
+});
+/* زر «قائمة الدخل لهذه الفترة»: يفتح قائمة الدخل في شاشة المحاسبة بنفس تواريخ فلتر التقارير
+   بدل تكرار جدول قائمة الدخل هنا. */
+$('#btn-open-pnl-acc')?.addEventListener('click', ()=>{
+  const from = $('#rp-from').value, to = $('#rp-to').value;
+  const per = $('#acc-period');
+  if(per){
+    per.value = 'custom';
+    if($('#acc-from')) $('#acc-from').value = from || '';
+    if($('#acc-to')) $('#acc-to').value = to || '';
+  }
+  gotoViewSection('accounting', '#acc-income-table');
+  setTimeout(()=>{ if(typeof renderAccounting==='function') renderAccounting(); }, 60);
+});
 ['#rp-from','#rp-to'].forEach(sel=> $(sel).addEventListener('input', renderReports));
 $('#btn-export-monthly-summary')?.addEventListener('click', ()=>{
   const monthlyTable = monthlyRegistrationsPaymentsTable(12);
@@ -616,21 +657,27 @@ $('#btn-export-monthly-summary')?.addEventListener('click', ()=>{
   a.download = 'الجدول_الشهري_للتسجيلات_والمدفوعات.csv';
   a.click();
 });
-$('#btn-export-report')?.addEventListener('click', ()=>{
-  const rows = periodFilteredVaultTx();
-  const income = rows.filter(t=>t.type==='in').reduce((s,t)=>s+num(t.amount),0);
-  const expense = rows.filter(t=>t.type==='out').reduce((s,t)=>s+num(t.amount),0);
+function periodReportSummaryRows(){
+  const { income, expense } = periodCashTotals();
   const cInPeriod = clientsInPeriod();
+  const pnl = pnlData($('#rp-from').value, $('#rp-to').value);
   const from = $('#rp-from').value || 'البداية';
   const to = $('#rp-to').value || 'الآن';
-  const summary = [
+  return [
     ['الفترة', `من ${from} إلى ${to}`],
-    ['إجمالي الإيرادات', income],
-    ['إجمالي المصروفات', expense],
-    ['صافي الفترة', income-expense],
+    ['المقبوضات (وارد الصناديق)', income],
+    ['المدفوعات (صادر الصناديق)', expense],
+    ['صافي حركة الصناديق', income-expense],
+    ['صافي إيراد الدورات (قائمة الدخل)', Math.round(pnl.netRevenue*100)/100],
+    ['صافي الربح (قائمة الدخل)', Math.round(pnl.netIncome*100)/100],
     ['عدد العملاء المسجّلين بالفترة', cInPeriod.length],
-    ['متوسط الإيراد لكل عميل', cInPeriod.length ? Math.round((income/cInPeriod.length)*100)/100 : 0],
+    ['متوسط إيراد الدورة لكل عميل', cInPeriod.length ? Math.round((pnl.netRevenue/cInPeriod.length)*100)/100 : 0],
   ];
+}
+$('#btn-export-report')?.addEventListener('click', ()=>{
+  const summary = periodReportSummaryRows();
+  const from = $('#rp-from').value || 'البداية';
+  const to = $('#rp-to').value || 'الآن';
   const csv = '\uFEFF'+summary.map(r=>r.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\n');
   const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
   const a = document.createElement('a');
@@ -679,20 +726,9 @@ async function emailCsvReport(filename, csv, subject, summaryLines){
   }
 }
 $('#btn-email-report')?.addEventListener('click', ()=>{
-  const rows = periodFilteredVaultTx();
-  const income = rows.filter(t=>t.type==='in').reduce((s,t)=>s+num(t.amount),0);
-  const expense = rows.filter(t=>t.type==='out').reduce((s,t)=>s+num(t.amount),0);
-  const cInPeriod = clientsInPeriod();
+  const summary = periodReportSummaryRows();
   const from = $('#rp-from').value || 'البداية';
   const to = $('#rp-to').value || 'الآن';
-  const summary = [
-    ['الفترة', `من ${from} إلى ${to}`],
-    ['إجمالي الإيرادات', income],
-    ['إجمالي المصروفات', expense],
-    ['صافي الفترة', income-expense],
-    ['عدد العملاء المسجّلين بالفترة', cInPeriod.length],
-    ['متوسط الإيراد لكل عميل', cInPeriod.length ? Math.round((income/cInPeriod.length)*100)/100 : 0],
-  ];
   const csv = '\uFEFF'+summary.map(r=>r.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\n');
   emailCsvReport(`تقرير_الفترة_${from}_${to}.csv`, csv, `تقرير الفترة من ${from} إلى ${to}`, summary.map(r=>`${r[0]}: ${r[1]}`));
 });
@@ -811,11 +847,23 @@ function accSelectedRange(){
     q3: [`${year}-07-01`, `${year}-09-30`],
     q4: [`${year}-10-01`, `${year}-12-31`],
   };
+  if(period==='custom'){
+    let from = $('#acc-from')?.value || '';
+    let to = $('#acc-to')?.value || '';
+    if(from && to && from > to){ const x = from; from = to; to = x; }
+    // حدّ مفتوح: من أول حركة/تسجيل حتى اليوم
+    if(!from){
+      const dates = [...clients.map(c=>c.date), ...vaultTx.map(t=>t.date), ...journalEntries.map(j=>j.date)].filter(Boolean).sort();
+      from = dates[0] || `${year}-01-01`;
+    }
+    if(!to) to = todayISO();
+    return { year: to.slice(0,4), period, from, to, asOf: to };
+  }
   const [from, to] = map[period] || map.year;
   return { year, period, from, to, asOf: to };
 }
 function accPeriodLabel(period){
-  return {year:'السنة كاملة', q1:'الربع الأول', q2:'الربع الثاني', q3:'الربع الثالث', q4:'الربع الرابع'}[period] || 'السنة كاملة';
+  return {year:'السنة كاملة', q1:'الربع الأول', q2:'الربع الثاني', q3:'الربع الثالث', q4:'الربع الرابع', custom:'فترة مخصصة'}[period] || 'السنة كاملة';
 }
 
 /* ---- الإقرار الضريبي (ضريبة القيمة المضافة): ضريبة المخرجات من فواتير الدورات + الفواتير اليدوية − مردودات المبيعات، ضريبة المدخلات من المشتريات ---- */
@@ -1057,7 +1105,7 @@ function buildARAging(asOf){
     if(bal<=0) return null;
     const dueDate = c.clientType==='company' && num(c.creditDays)>0 ? addDaysISO(c.date||asOf, num(c.creditDays)) : (c.date||asOf);
     const days = Math.max(0, daysBetweenISO(dueDate, asOf));
-    return { name:c.name||'—', clientId:c.clientId||'—', phone:c.phone||'—', dueDate, days, amount: bal, bucket: agingBucket(days) };
+    return { name:c.name||'—', clientId:c.clientId||'—', phone:c.phone||'—', dueDate, days, amount: bal, bucket: agingBucket(days), client: c };
   }).filter(Boolean).sort((a,b)=> b.days - a.days);
   const buckets = {'0–30 يوم':0, '31–60 يوم':0, '61–90 يوم':0, 'أكثر من 90 يوم':0};
   rows.forEach(r=> buckets[r.bucket] += r.amount);
@@ -1198,16 +1246,7 @@ function accHeaderRow(label){
 }
 
 function renderIncomeStatementTable(from, to){
-  const revB = revenueBreakdown(from, to);
-  const returns = salesReturnsTotal(from, to);
-  const grossRevenue = Object.values(revB).reduce((a,b)=>a+b,0);
-  const netRevenue = grossRevenue - returns;
-  const expB = expenseBreakdown(from, to);
-  const totalExpense = Object.values(expB).reduce((a,b)=>a+b,0);
-  const dep = journalInRange(from,to).filter(j=>j.type==='depreciation').reduce((s,j)=>s+num(j.amount),0);
-  const acc = journalInRange(from,to).filter(j=>j.type==='accrued').reduce((s,j)=>s+num(j.amount),0);
-  const rj  = journalInRange(from,to).filter(j=>j.type==='readj').reduce((s,j)=>s+num(j.amount),0);
-  const netIncome = netRevenue - totalExpense - dep - acc + rj;
+  const { revB, returns, grossRevenue, netRevenue, expB, totalExpense, dep, acc, rj, netIncome } = pnlData(from, to);
 
   let html = accHeaderRow('الإيرادات (حسب نوع الدورة، على أساس الاستحقاق)');
   Object.entries(revB).sort((a,b)=>b[1]-a[1]).forEach(([k,v])=>{ html += accRow(k, v, {indent:true}); });
@@ -1229,9 +1268,8 @@ function renderIncomeStatementTable(from, to){
   return { netRevenue, totalExpense: totalExpense+dep+acc, netIncome, grossRevenue };
 }
 
-/* ---- قائمة الدخل (الأرباح والخسائر) في شاشة التقارير، حسب فلتر الفترة rp-from/rp-to ----
-   مبنية على نفس دوال قائمة الدخل المحاسبية (أساس الاستحقاق)، لكنها مستقلة عن شاشة
-   المحاسبة لتظهر مباشرة في تبويب التقارير بالفلتر المحدد أعلاه. */
+/* ---- أرقام قائمة الدخل (أساس الاستحقاق) لأي فترة — المصدر الوحيد لقائمة الدخل في شاشة
+   المحاسبة، وكروت التقارير، والمقارنة السنوية والربع سنوية. */
 function pnlData(from, to){
   const revB = revenueBreakdown(from, to);
   const returns = salesReturnsTotal(from, to);
@@ -1245,51 +1283,6 @@ function pnlData(from, to){
   const netIncome = netRevenue - totalExpense - dep - acc + rj;
   return { revB, returns, grossRevenue, netRevenue, expB, totalExpense, dep, acc, rj, netIncome };
 }
-function renderPnL(from, to){
-  const tbody = $('#pnl-body');
-  if(!tbody) return;
-  const d = pnlData(from, to);
-  const periodLabel = `${from ? from : 'البداية'} ← ${to ? to : 'الآن'}`;
-  let html = accHeaderRow(`الإيرادات (حسب نوع الدورة) — الفترة: ${periodLabel}`);
-  Object.entries(d.revB).sort((a,b)=>b[1]-a[1]).forEach(([k,v])=>{ html += accRow(k, v, {indent:true}); });
-  html += accRow('إجمالي الإيرادات', d.grossRevenue);
-  if(d.returns>0) html += accRow('يُخصم: مردودات مبيعات', -d.returns, {indent:true});
-  html += accRow('صافي الإيرادات', d.netRevenue, {total:true});
-
-  html += accHeaderRow('المصروفات التشغيلية (حسب التصنيف)');
-  Object.entries(d.expB).sort((a,b)=>b[1]-a[1]).forEach(([k,v])=>{ html += accRow(k, v, {indent:true}); });
-  if(d.dep>0) html += accRow('مصروف الإهلاك (قيد يدوي)', d.dep, {indent:true});
-  if(d.acc>0) html += accRow('مصروف مستحق (قيد يدوي)', d.acc, {indent:true});
-  html += accRow('إجمالي المصروفات', d.totalExpense + d.dep + d.acc, {total:true});
-
-  if(d.rj) html += accRow('تسويات أخرى على الأرباح (قيد يدوي)', d.rj);
-  html += accHeaderRow('');
-  html += accRow('صافي الربح / (الخسارة) عن الفترة', d.netIncome, {total:true});
-  tbody.innerHTML = html;
-}
-$('#btn-export-pnl')?.addEventListener('click', ()=>{
-  const from = $('#rp-from').value || 'البداية';
-  const to = $('#rp-to').value || 'الآن';
-  const d = pnlData($('#rp-from').value, $('#rp-to').value);
-  const lines = [['بند','القيمة (ر.س)']];
-  Object.entries(d.revB).sort((a,b)=>b[1]-a[1]).forEach(([k,v])=> lines.push([`إيرادات: ${k}`, v]));
-  lines.push(['إجمالي الإيرادات', d.grossRevenue]);
-  if(d.returns>0) lines.push(['مردودات مبيعات (خصم)', -d.returns]);
-  lines.push(['صافي الإيرادات', d.netRevenue]);
-  Object.entries(d.expB).sort((a,b)=>b[1]-a[1]).forEach(([k,v])=> lines.push([`مصروف: ${k}`, v]));
-  if(d.dep>0) lines.push(['مصروف الإهلاك (قيد يدوي)', d.dep]);
-  if(d.acc>0) lines.push(['مصروف مستحق (قيد يدوي)', d.acc]);
-  lines.push(['إجمالي المصروفات', d.totalExpense + d.dep + d.acc]);
-  if(d.rj) lines.push(['تسويات أخرى (قيد يدوي)', d.rj]);
-  lines.push(['صافي الربح / (الخسارة)', d.netIncome]);
-  const csv = '\uFEFF'+[['قائمة الدخل حسب الفترة', `من ${from} إلى ${to}`], [], ...lines].map(r=>r.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\n');
-  const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `قائمة_الدخل_${from}_${to}.csv`;
-  a.click();
-});
-
 function renderBalanceSheetTable(asOf, bs){
   let html = accHeaderRow('الأصول المتداولة');
   html += accRow('الخزنة (كاش)', bs.cash, {indent:true});
@@ -1330,52 +1323,34 @@ function renderBalanceSheetTable(asOf, bs){
     : `<span class="stamp owe">⚠ فرق توازن قدره ${fmt(diff)} ريال — راجع القيود اليدوية</span>`;
 }
 
-function renderTrialBalanceTable(asOf, bs, incomeStmt, periodFrom){
-  // الأرباح المرحلة تُحسب حتى بداية الفترة المعروضة (اليوم السابق لبدايتها) وليس حتى نهايتها،
-  // لأن "صافي إيرادات الفترة" و"إجمالي مصروفات الفترة" يُعرضان كسطرين مستقلين بالجدول —
-  // استخدام الأرباح المرحلة حتى نهاية الفترة كان يعني إدراج صافي دخل الفترة مرتين في الميزان.
-  const retainedEarningsStart = periodFrom ? retainedEarningsAsOf(addDaysISO(periodFrom, -1)) : bs.retainedEarnings;
-  const rows = [
-    ['الخزنة (كاش)','أصول', bs.cash, 0],
-    ['البنك','أصول', bs.bank, 0],
-    ['الشبكة (المركز)','أصول', bs.network, 0],
-    ['شبكة المستوصف','أصول', bs.network2, 0],
-    ['ذمم العملاء (مدينون)','أصول', bs.receivables, 0],
-    ['مخزون الحقائب','أصول', bs.bagInventory, 0],
-    ['الأصول الثابتة (بالتكلفة)','أصول', bs.fixedAssetsGross, 0],
-    ['مجمّع الإهلاك (مقابل أصول)','أصول مقابلة', 0, bs.accumDep],
-    ['أمانات حقائب لدى العملاء','خصوم', 0, bs.bagCustody],
-    ['قروض','خصوم', 0, bs.loans],
-    ['مصروفات مستحقة','خصوم', 0, bs.accrued],
-    ['التزامات أخرى','خصوم', 0, bs.otherLiab],
-    ['الأرباح المرحلة','حقوق ملكية', 0, Math.max(0,retainedEarningsStart)],
-    ['رأس المال ومساهمات أخرى','حقوق ملكية', bs.ownerCapital<0?-bs.ownerCapital:0, bs.ownerCapital>0?bs.ownerCapital:0],
-    ['صافي إيرادات الفترة','إيرادات', 0, incomeStmt.netRevenue],
-    ['إجمالي مصروفات الفترة','مصروفات', incomeStmt.totalExpense, 0],
-  ];
-  if(retainedEarningsStart<0) { rows.find(r=>r[0]==='الأرباح المرحلة')[2] = -retainedEarningsStart; rows.find(r=>r[0]==='الأرباح المرحلة')[3]=0; }
-  let totalDr=0, totalCr=0;
-  const bodyHtml = rows.filter(r=>r[2]!==0 || r[3]!==0).map(([name,cat,dr,cr])=>{
-    totalDr += dr; totalCr += cr;
-    return `<tr><td>${escapeHtml(name)}</td><td>${escapeHtml(cat)}</td><td class="mono">${dr?fmt(dr):''}</td><td class="mono">${cr?fmt(cr):''}</td></tr>`;
-  }).join('') + `<tr style="font-weight:800; border-top:2px solid var(--border);"><td>الإجمالي</td><td></td><td class="mono">${fmt(totalDr)}</td><td class="mono">${fmt(totalCr)}</td></tr>`;
-  $('#acc-trial-body').innerHTML = bodyHtml;
-}
-
-function renderQuarterlyTable(year){
-  const quarters = ['q1','q2','q3','q4'];
-  const ranges = quarters.map(q=>({year, period:q, ...(function(){
-    const map = { q1:[`${year}-01-01`,`${year}-03-31`], q2:[`${year}-04-01`,`${year}-06-30`], q3:[`${year}-07-01`,`${year}-09-30`], q4:[`${year}-10-01`,`${year}-12-31`] };
-    return {from:map[q][0], to:map[q][1]};
-  })()}));
-  const data = ranges.map(r=>{
-    const revB = revenueBreakdown(r.from, r.to);
-    const rev = Object.values(revB).reduce((a,b)=>a+b,0) - salesReturnsTotal(r.from,r.to);
-    const expB = expenseBreakdown(r.from, r.to);
-    const exp = Object.values(expB).reduce((a,b)=>a+b,0);
-    const ni = netIncomeOf(r.from, r.to);
-    return { label: accPeriodLabel(r.period), rev, exp, ni };
+function quarterlyData(year){
+  const map = { q1:[`${year}-01-01`,`${year}-03-31`], q2:[`${year}-04-01`,`${year}-06-30`], q3:[`${year}-07-01`,`${year}-09-30`], q4:[`${year}-10-01`,`${year}-12-31`] };
+  return ['q1','q2','q3','q4'].map(q=>{
+    const d = pnlData(map[q][0], map[q][1]);
+    return { label: accPeriodLabel(q), rev: d.netRevenue, exp: d.totalExpense + d.dep + d.acc, ni: d.netIncome };
   });
+}
+function quarterlyRowsForExport(year){
+  const data = quarterlyData(year);
+  const tot = k=> data.reduce((s,d)=>s+d[k],0);
+  const r2 = v=> Math.round(v*100)/100;
+  return [
+    ['الإيرادات', ...data.map(d=>r2(d.rev)), r2(tot('rev'))],
+    ['المصروفات', ...data.map(d=>r2(d.exp)), r2(tot('exp'))],
+    ['صافي الربح/الخسارة', ...data.map(d=>r2(d.ni)), r2(tot('ni'))],
+  ];
+}
+function renderQuarterlyComparison(){
+  const sel = $('#quarterly-year');
+  if(!sel || !$('#acc-quarterly-table')) return;
+  if(!sel.dataset.filled){
+    sel.innerHTML = yoyAvailableYears().map(y=>`<option value="${y}">${y}</option>`).join('');
+    sel.dataset.filled = '1';
+  }
+  renderQuarterlyTable(sel.value || String(new Date().getFullYear()));
+}
+function renderQuarterlyTable(year){
+  const data = quarterlyData(year);
   const totalRev = data.reduce((s,d)=>s+d.rev,0), totalExp = data.reduce((s,d)=>s+d.exp,0), totalNi = data.reduce((s,d)=>s+d.ni,0);
   let html = `<thead><tr><th>البند</th>${data.map(d=>`<th>${d.label}</th>`).join('')}<th>الإجمالي السنوي</th></tr></thead><tbody>`;
   html += `<tr><td>الإيرادات</td>${data.map(d=>`<td class="mono">${fmt(d.rev)}</td>`).join('')}<td class="mono" style="font-weight:800;">${fmt(totalRev)}</td></tr>`;
@@ -1389,6 +1364,7 @@ function renderQuarterlyTable(year){
     {name:'الصافي', color:'var(--gold-dark)', values:data.map(d=>Math.round(d.ni*100)/100)},
   ]);
 }
+$('#quarterly-year')?.addEventListener('change', renderQuarterlyComparison);
 
 function renderJournalTable(){
   const typeLabels = {fixedasset:'إضافة أصل ثابت', depreciation:'قيد إهلاك', accrued:'مصروف مستحق', otherliability:'التزام / ذمم دائنة', readj:'تسوية أرباح مرحلة'};
@@ -1407,7 +1383,8 @@ function renderJournalTable(){
 function renderAccounting(){
   if(!$('#view-accounting')) return;
   populateAccYearSelect();
-  const { year, from, to, asOf } = accSelectedRange();
+  syncAccCustomRangeUI();
+  const { from, to, asOf } = accSelectedRange();
   $('#acc-period-label').textContent = `الفترة المعروضة: من ${formatDateDisplay(from)} إلى ${formatDateDisplay(to)}`;
   const bs = buildBalanceSheet(asOf);
   const incomeStmt = renderIncomeStatementTable(from, to);
@@ -1417,12 +1394,15 @@ function renderAccounting(){
   renderVatReturnTable(from, to);
   renderCashFlowTable(from, to);
   renderARAPModule();
-  renderTrialBalanceTable(asOf, bs, incomeStmt, from);
-  renderQuarterlyTable(year);
   renderJournalTable();
   renderDoubleEntryModule();
 }
-['#acc-year','#acc-period'].forEach(sel=>{ if($(sel)) $(sel).addEventListener('change', renderAccounting); });
+function syncAccCustomRangeUI(){
+  const custom = $('#acc-period')?.value === 'custom';
+  document.querySelectorAll('.acc-custom-range').forEach(el=>{ el.hidden = !custom; });
+  if($('#acc-year')) $('#acc-year').disabled = custom;
+}
+['#acc-year','#acc-period','#acc-from','#acc-to'].forEach(sel=>{ if($(sel)) $(sel).addEventListener('change', ()=>{ syncAccCustomRangeUI(); renderAccounting(); }); });
 
 $('#jf-date') && ($('#jf-date').value = todayISO());
 $('#btn-add-journal')?.addEventListener('click', async ()=>{

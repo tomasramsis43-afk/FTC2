@@ -17,7 +17,6 @@
    ============================================================ */
 
 const DASH2_PERIOD_KEY = 'ftc2-dash2-period';
-const DASH2_FLOW_KEY = 'ftc2-dash2-flow-months';
 const DASH2_PERIODS = {
   today: { label: 'اليوم',        prevLabel: 'أمس' },
   week:  { label: 'آخر 7 أيام',   prevLabel: 'الـ 7 أيام السابقة' },
@@ -26,9 +25,6 @@ const DASH2_PERIODS = {
 };
 let dash2Period = (function(){
   try{ const v = localStorage.getItem(DASH2_PERIOD_KEY); return DASH2_PERIODS[v] ? v : 'month'; }catch(e){ return 'month'; }
-})();
-let dash2FlowMonths = (function(){
-  try{ return localStorage.getItem(DASH2_FLOW_KEY) === '12' ? 12 : 6; }catch(e){ return 6; }
 })();
 
 const D2_ICONS = {
@@ -119,25 +115,23 @@ function d2Collect(){
   vaultTx.forEach(t => { if(t.type === 'in') bump(D.collected, t.date, num(t.amount)); });
   return D;
 }
-/* أعمار الذمم: المتبقي على العملاء (المعتمدين وغير الموقوفين/الملغيين) موزّعاً حسب عمر التسجيل */
+/* أعمار الذمم: نفس حساب «ذمم العملاء المدينة» في شاشة المحاسبة (buildARAging) — تاريخ
+   الاستحقاق مع مهلة ائتمان الشركات والمدفوع الفعلي — حتى لا يظهر رقمان مختلفان في البرنامج. */
 function d2Receivables(){
   const buckets = [
-    { label: 'حتى 30 يوماً', color: 'var(--success)', count: 0, amount: 0 },
-    { label: '31 – 60 يوماً', color: 'var(--warning, #e0a72f)', count: 0, amount: 0 },
-    { label: '61 – 90 يوماً', color: '#e8833a', count: 0, amount: 0 },
-    { label: 'أكثر من 90 يوماً', color: 'var(--danger)', count: 0, amount: 0 },
+    { key: '0–30 يوم', label: 'حتى 30 يوماً', color: 'var(--success)', count: 0, amount: 0 },
+    { key: '31–60 يوم', label: '31 – 60 يوماً', color: 'var(--warning, #e0a72f)', count: 0, amount: 0 },
+    { key: '61–90 يوم', label: '61 – 90 يوماً', color: '#e8833a', count: 0, amount: 0 },
+    { key: 'أكثر من 90 يوم', label: 'أكثر من 90 يوماً', color: 'var(--danger)', count: 0, amount: 0 },
   ];
-  let total = 0, count = 0;
-  clients.forEach(c => {
-    if(c.suspended || c.cancelled || !isApprovedClient(c)) return;
-    const r = remaining(c);
-    if(r <= 0) return;
-    const days = daysSinceDate(c.date);
-    const b = buckets[days <= 30 ? 0 : days <= 60 ? 1 : days <= 90 ? 2 : 3];
-    b.count += 1; b.amount += r;
-    total += r; count += 1;
+  // العميل المعلّق الاعتماد لم يُعتمد تسجيله بعد، فلا يُحسب كذمة على لوحة التحكم
+  const rows = buildARAging(todayISO()).rows.filter(r => !r.client || isApprovedClient(r.client));
+  let total = 0;
+  rows.forEach(r => {
+    const b = buckets.find(x => x.key === r.bucket) || buckets[3];
+    b.count += 1; b.amount += r.amount; total += r.amount;
   });
-  return { buckets, total, count };
+  return { buckets, total, count: rows.length };
 }
 /* الدورات القادمة (تاريخ الدورة اليوم أو بعده) مع عدد المسجلين والسعة */
 function d2UpcomingCourses(limit){
@@ -200,51 +194,6 @@ function d2Panel(title, body, opts){
 }
 function d2Empty(msg){ return `<div class="dash2-empty">${escapeHtml(msg)}</div>`; }
 
-/* تدفق نقدي: أعمدة مزدوجة (محصّل / مصروف) لكل شهر، الأقدم يميناً */
-function d2FlowPanel(){
-  const keys = lastNMonthKeys(dash2FlowMonths);
-  const idx = new Map(keys.map((k, i) => [k, i]));
-  const ins = new Array(keys.length).fill(0), outs = new Array(keys.length).fill(0);
-  vaultTx.forEach(t => {
-    const i = idx.get(String(t.date || '').slice(0, 7));
-    if(i === undefined) return;
-    if(t.type === 'in') ins[i] += num(t.amount);
-    else if(t.type === 'out') outs[i] += num(t.amount);
-  });
-  const totalIn = ins.reduce((s, v) => s + v, 0), totalOut = outs.reduce((s, v) => s + v, 0);
-  const net = totalIn - totalOut;
-  const W = 560, H = 220, padR = 8, padL = 8, padT = 16, padB = 28;
-  const innerW = W - padL - padR, innerH = H - padT - padB;
-  const max = Math.max(1, ...ins, ...outs);
-  const step = innerW / keys.length;
-  const bw = Math.max(5, Math.min(18, step / 3.2));
-  const yOf = v => padT + innerH - (v / max) * innerH;
-  const grid = [0, .5, 1].map(f => {
-    const y = padT + innerH - f * innerH;
-    return `<line x1="${padL}" x2="${W - padR}" y1="${y}" y2="${y}" class="grid"/><text x="${W - padR}" y="${y - 3}" class="axis" text-anchor="end">${d2Compact(max * f)}</text>`;
-  }).join('');
-  const bars = keys.map((k, i) => {
-    const cx = W - padR - (i + .5) * step;
-    const hi = (ins[i] / max) * innerH, ho = (outs[i] / max) * innerH;
-    const tip = `${monthLabelAr(k)} — محصّل: ${fmt(ins[i])} · مصروف: ${fmt(outs[i])}`;
-    return `<g><title>${escapeHtml(tip)}</title>
-      <rect x="${cx - bw - 1}" y="${yOf(ins[i])}" width="${bw}" height="${Math.max(hi, ins[i] ? 1.5 : 0)}" rx="2.5" class="bar-in"/>
-      <rect x="${cx + 1}" y="${yOf(outs[i])}" width="${bw}" height="${Math.max(ho, outs[i] ? 1.5 : 0)}" rx="2.5" class="bar-out"/>
-      <text x="${cx}" y="${H - 9}" class="axis" text-anchor="middle">${escapeHtml(monthLabelAr(k))}</text></g>`;
-  }).join('');
-  const toggle = `<span class="dash2-seg dash2-seg-sm">
-    <button type="button" data-d2-flow="6" class="${dash2FlowMonths === 6 ? 'active' : ''}">6 أشهر</button>
-    <button type="button" data-d2-flow="12" class="${dash2FlowMonths === 12 ? 'active' : ''}">12 شهراً</button></span>`;
-  const body = `
-    <div class="dash2-flow-sums">
-      <span><i class="dash2-dot in"></i> محصّل <b class="mono">${fmt(totalIn)}</b></span>
-      <span><i class="dash2-dot out"></i> مصروف <b class="mono">${fmt(totalOut)}</b></span>
-      <span>الصافي <b class="mono ${net < 0 ? 'neg' : 'pos'}">${fmt(net)}</b></span>
-    </div>
-    <svg class="dash2-flow" viewBox="0 0 ${W} ${H}" role="img" aria-label="التدفق النقدي الشهري">${grid}${bars}</svg>`;
-  return d2Panel('التدفق النقدي', body, { cls: 'span-7', actions: toggle });
-}
-
 function d2ReceivablesPanel(){
   const R = d2Receivables();
   if(!R.count) return d2Panel('أعمار الذمم', d2Empty('لا توجد مبالغ متبقية على العملاء 🎉'), { cls: 'span-5' });
@@ -291,12 +240,13 @@ function d2CoursesPanel(){
   });
 }
 
-function d2TypesPanel(D, canMoney){
+function d2TypesPanel(D, canMoney, cls){
+  cls = cls || 'span-5';
   const entries = Object.entries(D.typeMap)
     .sort((a, b) => canMoney ? b[1].income - a[1].income : b[1].count - a[1].count)
     .slice(0, 6);
   const label = `أداء أنواع الدورات — ${DASH2_PERIODS[dash2Period].label}`;
-  if(!entries.length) return d2Panel(label, d2Empty('لا توجد تسجيلات في هذه الفترة'), { cls: 'span-5' });
+  if(!entries.length) return d2Panel(label, d2Empty('لا توجد تسجيلات في هذه الفترة'), { cls });
   const max = Math.max(1, ...entries.map(([, v]) => canMoney ? v.income : v.count));
   const rows = entries.map(([name, v]) => {
     const val = canMoney ? v.income : v.count;
@@ -306,7 +256,7 @@ function d2TypesPanel(D, canMoney){
       <span class="mono dash2-type-val">${canMoney ? fmt(v.income) : v.count}<small>${canMoney ? ` · ${v.count} عميل` : ''}</small></span>
     </div>`;
   }).join('');
-  return d2Panel(label, rows, { cls: 'span-5' });
+  return d2Panel(label, rows, { cls });
 }
 
 /* ---------------- الرسم الرئيسي ---------------- */
@@ -335,9 +285,9 @@ function renderDashboardV2(){
       const liquid = balanceOf('vault') + balanceOf('bank') + balanceOf('network') + balanceOf('network2');
       const threshold = settings.lowBalanceThreshold ?? 5000;
       const t0 = todayISO();
-      const low = isLowLiquidity(balanceOfAsOf('vault', t0) + balanceOfAsOf('bank', t0), threshold); /* نفس شرط تنبيه انخفاض الرصيد */
+      const low = isLowLiquidity(['vault','bank','network','network2'].reduce((s, d) => s + balanceOfAsOf(d, t0), 0), threshold); /* نفس شرط تنبيه انخفاض الرصيد — الصناديق الأربعة */
       kpis.push(d2Kpi({ icon: 'vault', label: 'السيولة المتاحة', nav: 'vault', tone: low ? 'danger' : '', hint: 'فتح الخزنة',
-        value: `${fmt(liquid)} <small>﷼</small>`, sub: low ? 'الخزنة والبنك أقل من الحد الأدنى' : 'خزنة + بنك + شبكة · الآن' }));
+        value: `${fmt(liquid)} <small>﷼</small>`, sub: low ? 'الصناديق الأربعة أقل من الحد الأدنى' : 'خزنة + بنك + شبكتين · الآن' }));
     }
     const U = d2UpcomingCourses(1);
     kpis.push(d2Kpi({ icon: 'book', label: 'الدورات القادمة', nav: 'courses', hint: 'فتح شيت الدورات',
@@ -345,9 +295,11 @@ function renderDashboardV2(){
     kEl.innerHTML = kpis.join('');
 
     const panels = [];
-    if(canMoney){ panels.push(d2FlowPanel()); panels.push(d2ReceivablesPanel()); }
+    // «التدفق النقدي» (محصّل/مصروف شهرياً) أُزيل لأنه مكرر مع الشريط التنفيذي أعلى اللوحة
+    // (صافي التدفق النقدي + خط الاتجاه + محصّل/مصروف)، ومع «الاتجاه الشهري» في شاشة التقارير.
+    if(canMoney) panels.push(d2ReceivablesPanel());
     panels.push(d2CoursesPanel());
-    panels.push(d2TypesPanel(D, canMoney));
+    panels.push(d2TypesPanel(D, canMoney, canMoney ? 'span-12' : 'span-5'));
     gEl.innerHTML = panels.join('');
   }catch(err){
     console.error('renderDashboardV2 failed:', err);
@@ -381,13 +333,6 @@ $('#view-dashboard')?.addEventListener('click', e => {
   if(per){
     dash2Period = per.dataset.d2Period;
     try{ localStorage.setItem(DASH2_PERIOD_KEY, dash2Period); }catch(err){}
-    renderDashboardV2();
-    return;
-  }
-  const flow = e.target.closest('[data-d2-flow]');
-  if(flow){
-    dash2FlowMonths = flow.dataset.d2Flow === '12' ? 12 : 6;
-    try{ localStorage.setItem(DASH2_FLOW_KEY, String(dash2FlowMonths)); }catch(err){}
     renderDashboardV2();
     return;
   }

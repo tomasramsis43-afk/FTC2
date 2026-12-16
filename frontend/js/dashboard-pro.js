@@ -278,8 +278,8 @@
     try{
       const t = today();
       const sum = (typeof window.balanceOfAsOf === 'function')
-        ? window.balanceOfAsOf('vault', t) + window.balanceOfAsOf('bank', t)
-        : (typeof window.balanceOf === 'function' ? window.balanceOf('vault') + window.balanceOf('bank') : 0);
+        ? ['vault','bank','network','network2'].reduce((s, d) => s + window.balanceOfAsOf(d, t), 0)
+        : (typeof window.balanceOf === 'function' ? ['vault','bank','network','network2'].reduce((s, d) => s + window.balanceOf(d), 0) : 0);
       const threshold = settingsObj().lowBalanceThreshold != null ? settingsObj().lowBalanceThreshold : 5000;
       counts.lowBalance = (typeof window.isLowLiquidity === 'function') ? window.isLowLiquidity(sum, threshold) : sum < threshold;
     }catch(e){}
@@ -311,7 +311,7 @@
       rows.push({
         ok: !counts.lowBalance,
         label: 'حد السيولة الأدنى',
-        detail: counts.lowBalance ? 'الخزنة والبنك أقل من الحد' : 'السيولة ضمن الحد الآمن',
+        detail: counts.lowBalance ? 'الصناديق الأربعة أقل من الحد' : 'السيولة ضمن الحد الآمن',
         view: 'vault'
       });
     }

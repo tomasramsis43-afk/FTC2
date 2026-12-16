@@ -1745,62 +1745,93 @@
     </div>
     <div id="report-studio"></div>
     <div class="panel" style="border-right:4px solid var(--navy);">
-      <h3>الميزانية العامة</h3>
-      <p class="hint-info" style="font-size:13px; color:var(--text-muted); margin:0 0 4px;">نظرة شاملة على الوضع المالي للمركز حتى الآن — كل الأرصدة والإيرادات والمصروفات منذ بداية التشغيل.</p>
+      <h3>الملخص العام (منذ بداية التشغيل)</h3>
+      <p class="hint-info" style="font-size:13px; color:var(--text-muted); margin:0 0 4px;">المقبوضات والمدفوعات هنا على <b>الأساس النقدي</b> (كل ما دخل وخرج من الصناديق)، بينما «صافي الربح» محسوب من قائمة الدخل (أساس الاستحقاق). تفاصيل كل صندوق على حدة في شاشة المحاسبة.</p>
     </div>
     <div class="grid-cards" id="budget-cards"></div>
 
     <div class="panel">
-      <h3>تقرير الإيرادات والمصروفات حسب الفترة</h3>
+      <h3>المقبوضات والمدفوعات حسب الفترة (أساس نقدي)</h3>
       <div class="toolbar" style="margin-bottom:6px;">
         <div class="field" style="max-width:170px;"><label>من تاريخ</label><input type="date" id="rp-from"></div>
         <div class="field" style="max-width:170px;"><label>إلى تاريخ</label><input type="date" id="rp-to"></div>
         <span class="spacer"></span>
         <button class="btn btn-ghost btn-sm" id="btn-export-report">تصدير تقرير الفترة CSV</button>
         <button class="btn btn-ghost btn-sm" id="btn-email-report">✉️ إرسال بالإيميل</button>
+        <button class="btn btn-gold btn-sm" id="btn-open-pnl-acc">📑 قائمة الدخل لهذه الفترة</button>
       </div>
-      <div class="hint hint-info">اترك الحقلين فارغين لعرض كل البيانات منذ البداية. الإيرادات والمصروفات محسوبة من تاريخ الحركة في "الحركات المالية"، وعدد العملاء محسوب من تاريخ تسجيل العميل.</div>
+      <div class="hint hint-info">اترك الحقلين فارغين لعرض كل البيانات منذ البداية. المقبوضات والمدفوعات هي كل ما دخل وخرج من الصناديق فعلياً بتاريخ الحركة (تشمل تمويل الحقائب والمسحوبات والقروض)، وليست ربحاً. للربح الفعلي (أساس الاستحقاق) اضغط «قائمة الدخل لهذه الفترة» لفتحها في شاشة المحاسبة بنفس التواريخ.</div>
     </div>
     <div class="grid-cards" id="period-cards"></div>
-    <div class="panel" style="border-right:4px solid var(--gold);">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:4px;">
-        <h3 style="margin:0;"><span class="panel-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M4 20h16"></path></svg></span> قائمة الدخل (الأرباح والخسائر) حسب الفترة</h3>
-        <button class="btn btn-ghost btn-sm" id="btn-export-pnl">تصدير قائمة الدخل CSV</button>
+    <div class="panel" id="rp-compare-panel" style="border-right:4px solid var(--navy);">
+      <h3 style="margin:0 0 8px;">المقارنات</h3>
+      <div class="fund-tabs" data-rtabs role="tablist">
+        <button type="button" class="fund-tab active" data-tab="prev" role="tab" aria-selected="true">الفترة السابقة</button>
+        <button type="button" class="fund-tab" data-tab="yoy" role="tab" aria-selected="false">سنة بسنة</button>
+        <button type="button" class="fund-tab" data-tab="quarterly" role="tab" aria-selected="false">ربع سنوي</button>
       </div>
-      <p class="hint-info" style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px;">مبنية على أساس الاستحقاق (حسب تاريخ تسجيل العميل للدورة وتاريخ الحركات) — الإيرادات حسب نوع الدورة، والمصروفات حسب التصنيف من الحركات المالية الصادرة، مع خصم مردودات المبيعات وإدراج القيود اليدوية (إهلاك/مستحقات/تسويات) داخل الفترة.</p>
-      <div class="table-scroll" style="max-height:60vh;">
+      <div data-rpane="prev">
+        <div class="hint hint-info" id="period-compare-hint" style="margin-top:0;"></div>
+        <div class="grid-cards" id="period-compare-cards"></div>
+      </div>
+      <div data-rpane="yoy" hidden>
+        <div class="toolbar">
+          <div class="field" style="max-width:140px;"><label>السنة</label>
+            <select id="yoy-year"></select>
+          </div>
+          <span class="spacer"></span>
+          <button class="btn btn-ghost btn-sm" id="btn-export-yoy">تصدير Excel</button>
+        </div>
+        <div class="hint hint-info" style="margin-top:0;">يقارن صافي إيراد الدورات (قائمة الدخل — أساس الاستحقاق) لكل شهر بنفس الشهر من السنة السابقة، لتقييم النمو الحقيقي بمعزل عن التقلبات الموسمية.</div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>الشهر</th><th>إيراد هذه السنة</th><th>إيراد السنة السابقة</th><th>نسبة النمو</th><th>تسجيلات هذه السنة</th><th>تسجيلات السنة السابقة</th></tr></thead>
+            <tbody id="yoy-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+      <div data-rpane="quarterly" hidden>
+        <div class="toolbar">
+          <div class="field" style="max-width:140px;"><label>السنة</label>
+            <select id="quarterly-year"></select>
+          </div>
+          <span class="spacer"></span>
+          <button class="btn btn-gold btn-sm" id="btn-print-quarterly">طباعة PDF</button>
+        </div>
+        <div class="hint hint-info" style="margin-top:0;">الإيرادات والمصروفات وصافي الربح لكل ربع من السنة — من قائمة الدخل (أساس الاستحقاق).</div>
+        <div class="table-scroll">
+          <table id="acc-quarterly-table"></table>
+        </div>
+        <div id="chart-acc-quarterly" style="margin-top:14px;"></div>
+      </div>
+    </div>
+    <div class="panel" id="rp-trend-panel">
+      <h3 style="margin:0 0 8px;">الاتجاه الشهري (آخر 12 شهر)</h3>
+      <div class="fund-tabs" data-rtabs role="tablist">
+        <button type="button" class="fund-tab active" data-tab="fin" role="tab" aria-selected="true">المقبوضات والمدفوعات</button>
+        <button type="button" class="fund-tab" data-tab="reg" role="tab" aria-selected="false">التسجيلات</button>
+        <button type="button" class="fund-tab" data-tab="table" role="tab" aria-selected="false">الجدول الشهري</button>
+      </div>
+      <div data-rpane="fin">
+        <div class="hint hint-info" style="margin-top:0;">حركة الصناديق شهرياً (أساس نقدي) — مستقلة عن فلتر الفترة.</div>
+        <div id="chart-trend-financial"></div>
+      </div>
+      <div data-rpane="reg" hidden>
+        <div id="chart-trend-clients"></div>
+      </div>
+      <div data-rpane="table" hidden>
+        <p class="hint-info" style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px;">عدد المسجّلين محسوب من تاريخ تسجيل العميل، والمبالغ المدفوعة من الحركات المالية (نوع "قبض") مقسّمة حسب الصندوق: الخزنة / شبكة المركز / شبكة المستوصف / البنك.</p>
+        <div class="toolbar" style="margin-bottom:10px;">
+          <span class="spacer"></span>
+          <button class="btn btn-ghost btn-sm" id="btn-monthly-report">📅 تقرير شهري تفصيلي (PDF)</button>
+          <button class="btn btn-ghost btn-sm" id="btn-export-monthly-summary">تصدير CSV</button>
+        </div>
+        <div class="table-scroll">
         <table>
-          <thead><tr><th>البند</th><th style="text-align:left;">القيمة (ر.س)</th></tr></thead>
-          <tbody id="pnl-body"></tbody>
+          <thead><tr><th>الشهر</th><th>عدد المسجّلين</th><th>نقدي (الخزنة)</th><th>شبكة المركز</th><th>شبكة المستوصف</th><th>بنك</th><th>إجمالي المدفوع</th></tr></thead>
+          <tbody id="monthly-summary-body"></tbody>
         </table>
-      </div>
-    </div>
-    <div class="panel">
-      <h3>مقارنة بالفترة السابقة (بنفس عدد الأيام)</h3>
-      <div class="hint hint-info" id="period-compare-hint" style="margin-top:0;"></div>
-      <div class="grid-cards" id="period-compare-cards"></div>
-    </div>
-    <div class="panel">
-      <h3>الاتجاه المالي الشهري (آخر 12 شهر)</h3>
-      <div id="chart-trend-financial"></div>
-    </div>
-    <div class="panel">
-      <h3>اتجاه تسجيل العملاء الشهري (آخر 12 شهر)</h3>
-      <div id="chart-trend-clients"></div>
-    </div>
-    <div class="panel" style="padding:0; overflow-x:auto;">
-      <h3 style="padding:18px 20px 0;">جدول شهري: عدد المسجّلين والمبالغ المدفوعة (آخر 12 شهر)</h3>
-      <p class="hint-info" style="padding:0 20px; font-size:12.5px; color:var(--text-muted); margin:6px 0 12px;">عدد المسجّلين محسوب من تاريخ تسجيل العميل، والمبالغ المدفوعة محسوبة من الحركات المالية (نوع "قبض") مقسّمة حسب حساب الاستلام: نقدي (الخزنة) / شبكة / بنك.</p>
-      <div class="toolbar" style="padding:0 20px 12px;">
-        <span class="spacer"></span>
-        <button class="btn btn-ghost btn-sm" id="btn-monthly-report">📅 تقرير شهري تفصيلي (PDF)</button>
-        <button class="btn btn-ghost btn-sm" id="btn-export-monthly-summary">تصدير CSV</button>
-      </div>
-      <div class="table-scroll">
-      <table>
-        <thead><tr><th>الشهر</th><th>عدد المسجّلين</th><th>نقدي (كاش)</th><th>شبكة</th><th>بنك</th><th>إجمالي المدفوع</th></tr></thead>
-        <tbody id="monthly-summary-body"></tbody>
-      </table>
+        </div>
       </div>
     </div>
     <div class="panel" style="border-right:4px solid #25D366;">
@@ -1854,12 +1885,12 @@
       <div id="chart-report-revenue-course"></div>
     </div>
     <div class="panel">
-      <h3>توزيع مصروفات الفترة حسب التصنيف</h3>
+      <h3>توزيع مصروفات الفترة حسب التصنيف (قائمة الدخل)</h3>
       <div id="chart-report-expense"></div>
     </div>
     <div class="panel" style="border-right:4px solid var(--teal);">
       <h3 style="margin:0 0 6px;">ربحية الدورات حسب النوع (تقديرية)</h3>
-      <div class="hint hint-info" style="margin-top:0;">الإيراد محسوب من دخل المركز الفعلي لكل نوع دورة (كل الفترة). المصروف المخصَّص تقدير تناسبي بناءً على حصة كل نوع من إجمالي الإيرادات، لأن معظم المصروفات التشغيلية غير مرتبطة بنوع دورة محدد في سجلاتك — استخدمه كمؤشر تقريبي للمقارنة بين الدورات وليس رقماً محاسبياً دقيقاً.</div>
+      <div class="hint hint-info" style="margin-top:0;">الإيراد محسوب من دخل المركز الفعلي لكل نوع دورة (كل الفترة). المصروف المخصَّص تقدير تناسبي من مصروفات قائمة الدخل (بدون تمويل الحقائب والمسحوبات والقروض) بناءً على حصة كل نوع من إجمالي الإيرادات، لأن معظم المصروفات التشغيلية غير مرتبطة بنوع دورة محدد في سجلاتك — استخدمه كمؤشر تقريبي للمقارنة بين الدورات وليس رقماً محاسبياً دقيقاً.</div>
       <div class="table-scroll">
         <table>
           <thead><tr><th>نوع الدورة</th><th>عدد العملاء</th><th>الإيراد</th><th>المصروف المخصَّص (تقديري)</th><th>الربح التقديري</th><th>هامش الربح</th></tr></thead>
@@ -1869,37 +1900,20 @@
     </div>
     <div class="panel" style="border-right:4px solid var(--gold-dark);">
       <h3 style="margin:0 0 6px;">تقرير أعمار الديون</h3>
-      <div class="hint hint-info" style="margin-top:0;">يوضح المبالغ المتبقية على العملاء (غير الموقوفين وغير الملغيين) مصنّفة حسب عدد الأيام منذ تاريخ التسجيل — لمتابعة التحصيل بأولوية واضحة.</div>
+      <div class="hint hint-info" style="margin-top:0;">المبالغ المتبقية على العملاء (غير الموقوفين وغير الملغيين) مصنّفة حسب أيام التأخر من تاريخ الاستحقاق (تاريخ التسجيل، أو بعد مهلة الائتمان لعملاء الشركات) — نفس حساب «ذمم العملاء المدينة» في شاشة المحاسبة.</div>
       <div class="grid-cards" id="aging-summary-cards"></div>
       <div class="table-scroll">
         <table>
-          <thead><tr><th>العميل</th><th>الجوال</th><th>تاريخ التسجيل</th><th>عدد الأيام</th><th>المتبقي</th></tr></thead>
+          <thead><tr><th>العميل</th><th>الجوال</th><th>تاريخ الاستحقاق</th><th>أيام التأخر</th><th>المتبقي</th></tr></thead>
           <tbody id="aging-table-body"></tbody>
         </table>
       </div>
     </div>
 
-    <div class="panel" style="border-right:4px solid var(--navy);">
-      <h3 style="margin:0 0 6px;">مقارنة سنة بسنة</h3>
-      <div class="toolbar">
-        <div class="field" style="max-width:140px;"><label>السنة</label>
-          <select id="yoy-year"></select>
-        </div>
-        <span class="spacer"></span>
-        <button class="btn btn-ghost btn-sm" id="btn-export-yoy">تصدير Excel</button>
-      </div>
-      <div class="hint hint-info" style="margin-top:0;">يقارن كل شهر بنفس الشهر من السنة السابقة، لتقييم النمو الحقيقي بمعزل عن التقلبات الموسمية.</div>
-      <div class="table-scroll">
-        <table>
-          <thead><tr><th>الشهر</th><th>إيراد هذه السنة</th><th>إيراد السنة السابقة</th><th>نسبة النمو</th><th>تسجيلات هذه السنة</th><th>تسجيلات السنة السابقة</th></tr></thead>
-          <tbody id="yoy-table-body"></tbody>
-        </table>
-      </div>
-    </div>
 
     <div class="panel" style="border-right:4px solid var(--red);">
       <h3 style="margin:0 0 6px;">حاسبة نقطة التعادل</h3>
-      <div class="hint hint-info" style="margin-top:0;">تحسب عدد المتدربين المطلوب تسجيلهم لتغطية المصاريف الثابتة، بناءً على متوسط دخل المركز الفعلي لكل متدرب. المصروف الثابت المقترح تلقائياً هو متوسط آخر 3 أشهر فعلية من الحركات المالية (نوع "صرف") — يمكنك تعديله يدوياً لو عندك رقم أدق (مثلاً استبعاد مصاريف غير متكررة).</div>
+      <div class="hint hint-info" style="margin-top:0;">تحسب عدد المتدربين المطلوب تسجيلهم لتغطية المصاريف الثابتة، بناءً على متوسط دخل المركز الفعلي لكل متدرب. المصروف الثابت المقترح تلقائياً هو متوسط مصروفات قائمة الدخل لآخر 3 أشهر (بدون تمويل الحقائب والمسحوبات والقروض والمرتجعات) — يمكنك تعديله يدوياً لو عندك رقم أدق (مثلاً استبعاد مصاريف غير متكررة).</div>
       <div class="formgrid" style="align-items:end;">
         <div class="field" style="max-width:220px;"><label>المصاريف الشهرية الثابتة</label><input type="number" id="be-fixed-cost" min="0" step="1"></div>
         <button class="btn btn-ghost btn-sm" id="btn-suggest-fixed-cost">اقترح رقماً من البيانات الفعلية</button>
@@ -1913,7 +1927,7 @@
     <div class="panel page-head" style="border-right:4px solid var(--navy);">
       <h3>المحاسبة — القوائم المالية وفق أساس الاستحقاق</h3>
       <p class="page-head-sub">القوائم المالية، القيود اليدوية، وتصدير التقارير المحاسبية.</p>
-      <p class="hint-info" style="font-size:13px; color:var(--text-muted); margin:0 0 4px;">تُبنى هذه القوائم تلقائياً من بيانات العملاء والحركات المالية ومخزون الحقائب على أساس الاستحقاق المحاسبي (لا الأساس النقدي فقط)، بتصنيف يتوافق مع عرض المعايير الدولية (IFRS): الأصول المتداولة وغير المتداولة، الخصوم، حقوق الملكية، الإيرادات، والمصروفات. يمكنك إضافة قيود تسوية يدوية (إهلاك، مستحقات، ذمم دائنة) من قسم "القيود اليدوية" أدناه.</p>
+      <p class="hint-info" style="font-size:13px; color:var(--text-muted); margin:0 0 4px;">تُبنى هذه القوائم تلقائياً من بيانات العملاء والحركات المالية ومخزون الحقائب على أساس الاستحقاق المحاسبي (لا الأساس النقدي فقط)، بتصنيف يتوافق مع عرض المعايير الدولية (IFRS): الأصول المتداولة وغير المتداولة، الخصوم، حقوق الملكية، الإيرادات، والمصروفات. يمكنك إضافة قيود تسوية يدوية (إهلاك، مستحقات، ذمم دائنة) من قسم «القيود اليدوية» في <a href="#" class="js-goto-view" data-goto="ledger" data-anchor="#acc-journal-panel">شاشة دليل الحسابات</a>.</p>
     </div>
 
     <div class="panel">
@@ -1926,12 +1940,15 @@
             <option value="q2">الربع الثاني (أبريل - يونيو)</option>
             <option value="q3">الربع الثالث (يوليو - سبتمبر)</option>
             <option value="q4">الربع الرابع (أكتوبر - ديسمبر)</option>
+            <option value="custom">فترة مخصصة (من - إلى)</option>
           </select>
         </div>
+        <div class="field acc-custom-range" style="max-width:170px;" hidden><label>من تاريخ</label><input type="date" id="acc-from"></div>
+        <div class="field acc-custom-range" style="max-width:170px;" hidden><label>إلى تاريخ</label><input type="date" id="acc-to"></div>
         <span class="spacer"></span>
         <div style="font-size:12.5px; color:var(--text-muted);" id="acc-period-label"></div>
       </div>
-      <div class="hint hint-info" style="margin-top:0;">تُحسب "قائمة الدخل" عن الفترة المحددة أعلاه، بينما تُحسب "الميزانية العمومية" و"ميزان المراجعة" كأرصدة تراكمية حتى نهاية تلك الفترة (كما لو كانت لحظة إقفال الفترة).</div>
+      <div class="hint hint-info" style="margin-top:0;">تُحسب "قائمة الدخل" عن الفترة المحددة أعلاه، بينما تُحسب "الميزانية العمومية" كأرصدة تراكمية حتى نهاية تلك الفترة (كما لو كانت لحظة إقفال الفترة).</div>
     </div>
 
     <div class="grid-cards" id="acc-summary-cards"></div>
@@ -2037,66 +2054,19 @@
       </div>
     </div>
 
-    <div class="panel">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:6px;">
-        <h3 style="margin:0;">مقارنة ربع سنوية للسنة المالية المحددة</h3>
-        <button class="btn btn-gold btn-sm" id="btn-print-quarterly">طباعة PDF</button>
-      </div>
-      <div class="table-scroll">
-        <table id="acc-quarterly-table"></table>
-      </div>
-      <div id="chart-acc-quarterly" style="margin-top:14px;"></div>
-    </div>
-
-    <div class="panel">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:6px;">
-        <h3 style="margin:0;">ميزان المراجعة</h3>
-        <div style="display:flex; gap:8px;">
-          <button class="btn btn-ghost btn-sm" id="btn-export-trial">تصدير CSV</button>
-          <button class="btn btn-gold btn-sm" id="btn-print-trial">طباعة PDF</button>
-        </div>
-      </div>
-      <div class="table-scroll">
-        <table id="acc-trial-table">
-          <thead><tr><th>الحساب</th><th>التصنيف</th><th>مدين</th><th>دائن</th></tr></thead>
-          <tbody id="acc-trial-body"></tbody>
-        </table>
-      </div>
-    </div>
-
     <div class="panel" style="border-right:4px solid var(--navy);">
-      <h3>القيود اليدوية (تسويات محاسبية)</h3>
-      <p class="hint-info" style="font-size:12.5px; color:var(--text-muted); margin:0 0 12px;">لتسجيل عناصر لا يلتقطها النظام تلقائياً من الحركات المالية اليومية، مثل إهلاك الأصول الثابتة، أو مصروف مستحق لم يُدفع بعد، أو ذمم دائنة لمورّدين، أو تصحيح رصيد الأرباح المرحلة لفترة سابقة.</p>
-      <div class="formgrid" style="margin-bottom:12px;">
-        <div class="field"><label>نوع القيد</label>
-          <select id="jf-type">
-            <option value="fixedasset">إضافة أصل ثابت (يزيد الأصول)</option>
-            <option value="depreciation">قيد إهلاك (يخصم من صافي الربح ويخصم من الأصول)</option>
-            <option value="accrued">مصروف مستحق غير مدفوع (يخصم من صافي الربح ويزيد الخصوم)</option>
-            <option value="otherliability">التزام / ذمم دائنة أخرى (يزيد الخصوم فقط)</option>
-            <option value="readj">تسوية على الأرباح المرحلة (قد تكون سالبة)</option>
-          </select>
-        </div>
-        <div class="field"><label>التاريخ</label><input type="date" id="jf-date"></div>
-        <div class="field"><label>المبلغ (ريال)</label><input type="number" step="0.01" id="jf-amount"></div>
-        <div class="field full"><label>البيان</label><input type="text" id="jf-desc" placeholder="مثال: إهلاك أثاث المركز لسنة 2026"></div>
-      </div>
-      <button class="btn btn-primary btn-sm" id="btn-add-journal">+ إضافة القيد</button>
-      <div class="table-scroll" style="margin-top:14px;">
-        <table>
-          <thead><tr><th>التاريخ</th><th>نوع القيد</th><th>البيان</th><th>المبلغ</th><th></th></tr></thead>
-          <tbody id="acc-journal-body"></tbody>
-        </table>
-      </div>
-      <div class="empty-state" id="acc-journal-empty" style="">
-        <div class="big">🧾</div>
-        لا توجد قيود يدوية مسجّلة بعد
+      <h3 style="margin:0 0 6px;">ميزان المراجعة والقيود اليدوية</h3>
+      <p class="hint-info" style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px;">لتجنّب التكرار أصبح لكلٍّ منهما مكان واحد في شاشة «دليل الحسابات والقيود اليومية»: ميزان المراجعة يُبنى من القيود المزدوجة، والقيود اليدوية (إهلاك، مستحقات، أصول ثابتة، تسويات) تُضاف من هناك وتنعكس هنا تلقائياً. المقارنة الربع سنوية انتقلت إلى شاشة التقارير (قسم «المقارنات»).</p>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-ghost btn-sm js-goto-view" data-goto="ledger" data-anchor="#tb2-section">⚖️ فتح ميزان المراجعة</button>
+        <button type="button" class="btn btn-ghost btn-sm js-goto-view" data-goto="ledger" data-anchor="#acc-journal-panel">🧾 فتح القيود اليدوية</button>
+        <button type="button" class="btn btn-ghost btn-sm js-goto-view" data-goto="reports" data-anchor="#rp-compare-panel" data-tab="quarterly">📊 المقارنة الربع سنوية</button>
       </div>
     </div>
 
     <div class="panel">
       <h3>تصدير كامل</h3>
-      <div class="hint hint-info" style="margin-top:0;">يُصدّر ملف Excel واحد بخمس أوراق: قائمة الدخل، الميزانية العمومية، التدفقات النقدية، ميزان المراجعة، والمقارنة الربع سنوية — للفترة المحددة أعلاه.</div>
+      <div class="hint hint-info" style="margin-top:0;">يُصدّر ملف Excel واحد بخمس أوراق: قائمة الدخل، الميزانية العمومية، التدفقات النقدية، ميزان المراجعة (من القيود المزدوجة حتى نهاية الفترة)، والمقارنة الربع سنوية للسنة المالية — للفترة المحددة أعلاه.</div>
       <button class="btn btn-gold btn-sm" id="btn-export-accounting-full">تصدير التقرير المحاسبي الكامل (Excel)</button>
     </div>
   </section>
@@ -2221,16 +2191,52 @@
         </table>
       </div>
 
-      <h4 style="margin:22px 0 8px; color:var(--navy);">ميزان المراجعة (من القيود اليومية المزدوجة)</h4>
+      <div id="tb2-section" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin:22px 0 8px;">
+        <h4 style="margin:0; color:var(--navy);">ميزان المراجعة (من القيود اليومية المزدوجة)</h4>
+        <div style="display:flex; gap:8px;">
+          <button class="btn btn-ghost btn-sm" id="btn-export-trial">تصدير CSV</button>
+          <button class="btn btn-gold btn-sm" id="btn-print-trial">طباعة PDF</button>
+        </div>
+      </div>
       <div class="formgrid" style="margin-bottom:10px; max-width:260px;">
         <div class="field"><label>كما في تاريخ</label><input type="date" id="tb2-asof"></div>
       </div>
       <div id="tb2-imbalance-banner" style="display:none; background:color-mix(in srgb, var(--danger) 14%, var(--surface-solid)); color:var(--danger); border:1px solid color-mix(in srgb, var(--danger) 35%, transparent); border-radius:8px; padding:10px 14px; margin-bottom:10px; font-weight:700;"></div>
       <div class="table-scroll table-scroll-compact">
-        <table>
+        <table id="tb2-table">
           <thead><tr><th>الرمز</th><th>الحساب</th><th>التصنيف</th><th>مدين</th><th>دائن</th></tr></thead>
           <tbody id="tb2-table-body"></tbody>
         </table>
+      </div>
+    </div>
+
+    <div class="panel" id="acc-journal-panel" style="border-right:4px solid var(--navy);">
+      <h3>القيود اليدوية (تسويات محاسبية)</h3>
+      <p class="hint-info" style="font-size:12.5px; color:var(--text-muted); margin:0 0 12px;">تنعكس على قوائم شاشة المحاسبة (قائمة الدخل والميزانية) وتُرحَّل تلقائياً كقيد مزدوج عند الإمكان. لتسجيل عناصر لا يلتقطها النظام تلقائياً من الحركات المالية اليومية، مثل إهلاك الأصول الثابتة، أو مصروف مستحق لم يُدفع بعد، أو ذمم دائنة لمورّدين، أو تصحيح رصيد الأرباح المرحلة لفترة سابقة.</p>
+      <div class="formgrid" style="margin-bottom:12px;">
+        <div class="field"><label>نوع القيد</label>
+          <select id="jf-type">
+            <option value="fixedasset">إضافة أصل ثابت (يزيد الأصول)</option>
+            <option value="depreciation">قيد إهلاك (يخصم من صافي الربح ويخصم من الأصول)</option>
+            <option value="accrued">مصروف مستحق غير مدفوع (يخصم من صافي الربح ويزيد الخصوم)</option>
+            <option value="otherliability">التزام / ذمم دائنة أخرى (يزيد الخصوم فقط)</option>
+            <option value="readj">تسوية على الأرباح المرحلة (قد تكون سالبة)</option>
+          </select>
+        </div>
+        <div class="field"><label>التاريخ</label><input type="date" id="jf-date"></div>
+        <div class="field"><label>المبلغ (ريال)</label><input type="number" step="0.01" id="jf-amount"></div>
+        <div class="field full"><label>البيان</label><input type="text" id="jf-desc" placeholder="مثال: إهلاك أثاث المركز لسنة 2026"></div>
+      </div>
+      <button class="btn btn-primary btn-sm" id="btn-add-journal">+ إضافة القيد</button>
+      <div class="table-scroll" style="margin-top:14px;">
+        <table>
+          <thead><tr><th>التاريخ</th><th>نوع القيد</th><th>البيان</th><th>المبلغ</th><th></th></tr></thead>
+          <tbody id="acc-journal-body"></tbody>
+        </table>
+      </div>
+      <div class="empty-state" id="acc-journal-empty" style="">
+        <div class="big">🧾</div>
+        لا توجد قيود يدوية مسجّلة بعد
       </div>
     </div>
 
@@ -2583,7 +2589,7 @@
       <h3 style="margin:0 0 4px;"><span class="panel-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 10a6 6 0 0 1 12 0c0 4 1.5 5.5 1.5 5.5H4.5S6 14 6 10z"></path><path d="M10 19a2 2 0 0 0 4 0"></path></svg></span> إعدادات التنبيهات الذكية</h3>
       <p class="hint-info" style="font-size:13px; color:var(--text-muted); margin:0 0 12px;">تظهر هذه التنبيهات أعلى لوحة التحكم عند تحقق أي من الشروط التالية.</p>
       <div class="formgrid" style="align-items:end;">
-        <div class="field" style="max-width:220px;"><label>حد أدنى لرصيد الخزنة + البنك (تنبيه لو أقل)</label><input type="number" id="set-low-balance" min="0" step="1"></div>
+        <div class="field" style="max-width:220px;"><label>حد أدنى لمجموع الصناديق الأربعة (تنبيه لو أقل)</label><input type="number" id="set-low-balance" min="0" step="1"></div>
         <div class="field" style="max-width:220px;"><label>تنبيه بالحقائب غير المشتراة بعد (أيام)</label><input type="number" id="set-bag-overdue-days" min="1" step="1"></div>
         <button class="btn btn-ghost btn-sm" id="btn-save-alert-settings">حفظ الإعداد</button>
       </div>
