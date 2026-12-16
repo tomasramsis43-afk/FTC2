@@ -220,10 +220,34 @@
 
   /* ===================== XSS Sanitization ===================== */
 
+  // التخزين بالنص الأصلي (الهروب يتم عند العرض فقط عبر escHtml) — الهروب عند التخزين كان يحفظ
+  // الاسم كـ «&amp;» في سجل العميل نفسه. هنا نزيل الأحرف الخفية فقط.
   function sanitizeText(val){
-    var s = String(val||'');
-    s = s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-    return s;
+    return String(val==null?'':val).replace(/[\u200e\u200f\u202a-\u202e]/g,'');
+  }
+  function unescapeHtmlText(s){
+    return String(s==null?'':s).replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,'&');
+  }
+
+  /* مطابقة طريقة الدفع القادمة من الشيت مع قنوات الإعدادات (اسم مطابق أو مرادف شائع). */
+  function resolveChannelName(raw){
+    var chans = (typeof settings!=='undefined' && settings && Array.isArray(settings.channels)) ? settings.channels : [];
+    var v = String(raw||'').trim();
+    if(!v) return '';
+    var exact = chans.find(function(c){ return c.name === v; });
+    if(exact) return exact.name;
+    var n = v.toLowerCase().replace(/[\s\u200e\u200f]+/g,' ');
+    var byName = chans.find(function(c){ return String(c.name||'').trim().toLowerCase() === n; });
+    if(byName) return byName.name;
+    var dest = '';
+    if(/كاش|نقد|cash/.test(n)) dest = 'vault';
+    else if(/شبك|مدى|mada|بطاق|visa|card|pos|network/.test(n)) dest = 'network';
+    else if(/تحويل|بنك|bank|transfer|iban|ايبان|آيبان/.test(n)) dest = 'bank';
+    if(dest){
+      var hit = chans.find(function(c){ return c.dest === dest; });
+      if(hit) return hit.name;
+    }
+    return '';
   }
 
   /* ===================== CSV Fetch ===================== */
@@ -285,7 +309,7 @@
         nationality: sanitizeText(val(r,'nationality').trim()),
         courseType: sanitizeText(val(r,'courseType').trim()),
         paid: cleanPrice(paidRaw),
-        channel: sanitizeText(val(r,'channel').trim()),
+        channel: (function(){ var raw = sanitizeText(val(r,'channel').trim()); return resolveChannelName(raw) || raw; })(),
         bag: cleanPrice(val(r,'bag')),
         date: isoDate
       });
@@ -405,10 +429,7 @@
         if(dup || aged || failedNowClient){ changed = true; return false; }
         return true;
       });
-      w.rejected = w.rejected.filter(function(p){
-        if(!isRecent(p)){ changed = true; return false; }
-        return true;
-      });
+      // المرفوض يبقى دائماً (لا يُحذف بالعمر) — وإلا عاد من الشيت كصف جديد بعد 60 يوماً.
       if(changed) persistWf();
     }catch(e){ /* لا نوقف العرض على خطأ تنظيف */ }
   }
@@ -620,6 +641,7 @@
 
   /* ===================== Approve Pending ===================== */
 
+  var _approvingRejected = {};
   async function approvePending(id, fromRejected){
     var w = wfData();
     var list = fromRejected ? w.rejected : w.pending;
@@ -647,13 +669,26 @@
       return;
     }
 
-    var lease = acquireProcessingLease(p);
-    if(!lease.ok){
-      showToast(lease.error);
+    // طريقة الدفع لازم تكون من قنوات الإعدادات، وإلا يُرحَّل المبلغ «أخرى» خارج كل الصناديق بصمت.
+    var resolvedChan = String(p.channel||'').trim() ? resolveChannelName(p.channel) : 'نقدي';
+    if(!resolvedChan){
+      showToast('طريقة الدفع «'+p.channel+'» غير معروفة — اختر طريقة الدفع الصحيحة ثم اعتمد');
+      openEdit(id, !!fromRejected);
       return;
     }
-    var pendingIdx = lease.index;
-    await persistWf();
+    p.channel = resolvedChan;
+
+    if(fromRejected){
+      if(_approvingRejected[id]){ showToast('العملية قيد التنفيذ'); return; }
+      _approvingRejected[id] = true;
+    } else {
+      var lease = acquireProcessingLease(p);
+      if(!lease.ok){
+        showToast(lease.error);
+        return;
+      }
+      await persistWf();
+    }
 
     try {
       var clientId = String(p.clientId).trim();
@@ -706,6 +741,7 @@
         }
       }
       if(existingClient || approvedBefore || serverExists){
+        delete _approvingRejected[id];
         var dupIdx = w.pending.findIndex(function(x){ return x.id===p.id; });
         if(dupIdx >= 0) w.pending.splice(dupIdx, 1);
         var dupRejIdx = w.rejected.findIndex(function(x){ return x.id===p.id; });
@@ -738,7 +774,7 @@
         bagStatus: 'pending',
         discount: 0,
         paid: (p.paid||0),
-        channel: (p.channel||'').trim() || 'نقدي',
+        channel: resolvedChan,
         networkInvoice: '', paid2: 0, channel2: '', networkInvoice2: '',
         stage: 'جديد', cancelled: false,
         notes: ''
@@ -766,8 +802,10 @@
         var rejIdx = w.rejected.findIndex(function(x){ return x.id===id; });
         if(rejIdx>=0) w.rejected.splice(rejIdx,1);
       } else {
-        w.pending.splice(pendingIdx,1);
+        var pIdx2 = w.pending.findIndex(function(x){ return x.id===id; });
+        if(pIdx2>=0) w.pending.splice(pIdx2,1);
       }
+      delete _approvingRejected[id];
       w.approved.push({
         id: safeUid(),
         workflowId: p.workflowId,
@@ -813,7 +851,8 @@
         : 'تم اعتماد «'+client.name+'» وترحيل المدفوع للحركات المالية — لكنه سيُكمل عرض "قيد الاعتماد" حتى يعتمده الأدمن (حساب الاستقبال بحاجة لموافقة الأدمن)');
 
     } catch(e) {
-      releaseLease(pendingIdx, 'FAILED', (e && e.message) ? e.message : String(e));
+      if(fromRejected){ delete _approvingRejected[id]; }
+      else { releaseLease(w.pending.findIndex(function(x){ return x.id===id; }), 'FAILED', (e && e.message) ? e.message : String(e)); }
       await persistWf();
 
       auditLog('FAIL', {
@@ -914,14 +953,15 @@
     if(!p) return;
     _editId = id; _editFromRejected = fromRejected;
     var esc = typeof escapeHtml === 'function' ? escapeHtml : function(s){ return String(s).replace(/[&<>"']/g, function(m){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]; }); };
-    var natOpts = '<option value=""></option>' + ((typeof settings!=='undefined' && settings && settings.nationalities)||[]).map(function(n){
+    var _withCur = function(list, cur){ list = list.slice(); if(cur && list.indexOf(cur) < 0) list.push(cur); return list; };
+    var natOpts = '<option value=""></option>' + _withCur(((typeof settings!=='undefined' && settings && settings.nationalities)||[]), p.nationality||'').map(function(n){
       return '<option value="'+esc(n)+'"'+(n===(p.nationality||'')?' selected':'')+'>'+esc(n)+'</option>';
     }).join('');
-    var courseOpts = '<option value=""></option>' + ((typeof settings!=='undefined' && settings && settings.courses)||[]).map(function(c){
-      return '<option value="'+esc(c.name)+'"'+(c.name===(p.courseType||'')?' selected':'')+'>'+esc(c.name)+'</option>';
+    var courseOpts = '<option value=""></option>' + _withCur(((typeof settings!=='undefined' && settings && settings.courses)||[]).map(function(c){ return c.name; }), p.courseType||'').map(function(cn){
+      return '<option value="'+esc(cn)+'"'+(cn===(p.courseType||'')?' selected':'')+'>'+esc(cn)+'</option>';
     }).join('');
-    var chanOpts = '<option value=""></option>' + ((typeof settings!=='undefined' && settings && settings.channels)||[]).map(function(c){
-      return '<option value="'+esc(c.name)+'"'+(c.name===(p.channel||'')?' selected':'')+'>'+esc(c.name)+'</option>';
+    var chanOpts = '<option value=""></option>' + ((typeof settings!=='undefined' && settings && settings.channels)||[]).map(function(c){ return c.name; }).map(function(cn){
+      return '<option value="'+esc(cn)+'"'+(cn===(resolveChannelName(p.channel)||p.channel||'')?' selected':'')+'>'+esc(cn)+'</option>';
     }).join('');
     var f=function(label,idv,html){ return '<div style="margin-bottom:12px;"><label style="display:block;font-size:13px;margin-bottom:4px;">'+label+'</label>'+html+'</div>'; };
     var inp=function(idv,v){ return '<input type="text" class="gse-'+idv+'" value="'+esc(v)+'" style="width:100%;padding:9px 10px;border:1px solid var(--border,#ccc);border-radius:6px;">'; };
@@ -969,6 +1009,7 @@
     p.paid = cleanPrice(_editVal('.gse-paid'));
     p.bag = cleanPrice(_editVal('.gse-bag'));
     p.date = _editVal('.gse-date') || p.date;
+    p.manualEditedAt = Date.now(); // تعديل يدوي: المقارنة التلقائية لا تكتب فوقه، تعرض الفرق فقط
     p.version = (p.version||0) + 1;
 
     var overlay = document.getElementById('gsheet-edit-overlay');
@@ -1070,7 +1111,7 @@
           // مزامنة تلقائية: لو فيه فرق ولسه العنصر مش قيد المعالجة الآن من مستخدم آخر،
           // نجيب القيم الصحيحة من الشيت فوراً ونعلّم الصف كـ"تعديل" بتاريخ المزامنة،
           // بدل ما يفضل معروض ببيانات قديمة اتصلحت في الشيت.
-          if(changes.length && p.status !== 'PROCESSING'){
+          if(changes.length && p.status !== 'PROCESSING' && !p.manualEditedAt){
             LIVE_FIELDS.forEach(function(f){
               p[f.k] = f.k==='paid' ? Number(row[f.k]||0) : row[f.k];
             });
@@ -1135,6 +1176,12 @@
     return btns;
   }
 
+  function chanCell(p){
+    var raw = String(p.channel||'').trim();
+    if(raw && !resolveChannelName(raw)) return '<span title="طريقة دفع غير معروفة — عدّل الصف واختر الطريقة قبل الاعتماد" style="color:#c0392b;">⚠ '+escHtml(raw)+'</span>';
+    return escHtml(p.channel||'');
+  }
+
   function renderPending(w){
     var tbody = document.getElementById('gsheet-pending-body');
     var empty = document.getElementById('gsheet-pending-empty');
@@ -1155,7 +1202,7 @@
         '<td'+statusClass+'>'+escHtml(p.nationality||'')+'</td>'+
         '<td'+statusClass+'>'+escHtml(p.courseType||'')+'</td>'+
         '<td class="mono"'+statusClass+'>'+String(p.paid||0)+'</td>'+
-        '<td'+statusClass+'>'+escHtml(p.channel||'')+'</td>'+
+        '<td'+statusClass+'>'+chanCell(p)+'</td>'+
         '<td class="mono"'+statusClass+'>'+escHtml(p.date||'')+'</td>'+
         '<td style="white-space:nowrap;"'+statusClass+'>'+liveBadge(p)+'</td>'+
         '<td style="white-space:nowrap;"'+statusClass+'>'+rowActions(p,false)+'</td>';
@@ -1179,7 +1226,7 @@
         '<td>'+escHtml(p.nationality||'')+'</td>'+
         '<td>'+escHtml(p.courseType||'')+'</td>'+
         '<td class="mono">'+String(p.paid||0)+'</td>'+
-        '<td>'+escHtml(p.channel||'')+'</td>'+
+        '<td>'+chanCell(p)+'</td>'+
         '<td class="mono">'+escHtml(p.date||'')+'</td>'+
         '<td style="white-space:nowrap;">'+liveBadge(p)+'</td>'+
         '<td style="white-space:nowrap;">'+rowActions(p,true)+'</td>';
@@ -1193,14 +1240,15 @@
     if(!tbody) return;
 
     var sheetSel = document.getElementById('gsheet-approved-sheet-filter');
-    if(sheetSel && !sheetSel.dataset.filled){
+    if(sheetSel){
+      var _prevSel = sheetSel.value;
       var names = w.sheets.map(function(s){ return s.name; }).filter(Boolean);
       // ضيف أسماء أي شيتات اتشالت من الإعدادات بعدين لكن لسه ليها سجل اعتماد قديم
       w.approved.forEach(function(a){ if(a.sheetName && names.indexOf(a.sheetName)<0) names.push(a.sheetName); });
       sheetSel.innerHTML = '<option value="">كل الشيتات</option>' + names.map(function(n){
         return '<option value="'+escHtml(n)+'">'+escHtml(n)+'</option>';
       }).join('');
-      sheetSel.dataset.filled = '1';
+      sheetSel.value = names.indexOf(_prevSel) >= 0 ? _prevSel : '';
     }
 
     var sheetVal = sheetSel ? sheetSel.value : '';
@@ -1210,7 +1258,7 @@
     var list = w.approved.slice().sort(function(a,b){ return (b.approvedAt||0)-(a.approvedAt||0); }).filter(function(a){
       if(sheetVal && a.sheetName !== sheetVal) return false;
       if(fromVal || toVal){
-        var d = a.approvedAt ? new Date(a.approvedAt).toISOString().slice(0,10) : '';
+        var d = a.approvedAt ? new Date(a.approvedAt - new Date(a.approvedAt).getTimezoneOffset()*60000).toISOString().slice(0,10) : '';
         if(fromVal && d < fromVal) return false;
         if(toVal && d > toVal) return false;
       }
@@ -1299,8 +1347,19 @@
 
   /* ===================== Config UI ===================== */
 
+  var _cfgDraft = null;
+  function cfgSyncDraftFromDom(){
+    if(!_cfgDraft) return;
+    document.querySelectorAll('.gsheet-cfg-row').forEach(function(row){
+      var i = Number(row.dataset.row);
+      if(!_cfgDraft[i]) return;
+      _cfgDraft[i].name = row.querySelector('.gsc-name').value;
+      _cfgDraft[i].url = row.querySelector('.gsc-url').value;
+      _cfgDraft[i].intervalMin = Math.max(1, Number(row.querySelector('.gsc-interval').value)||2);
+    });
+  }
   function renderConfigRows(){
-    var w = wfData();
+    var w = { sheets: _cfgDraft || wfData().sheets };
     var host = document.querySelector('[data-gsheet-config-rows]');
     if(!host) return;
     if(!w.sheets.length){
@@ -1360,7 +1419,7 @@
 
     var cfgBtn = document.getElementById('btn-gsheet-config');
     var cfgMenu = document.getElementById('btn-gsheet-config-menu');
-    var openCfg = function(){ renderConfigRows(); var el=document.getElementById('gsheet-config-overlay'); if(el) el.classList.add('show'); if(typeof SoundFX!=='undefined'&&SoundFX&&SoundFX.open) SoundFX.open(); };
+    var openCfg = function(){ _cfgDraft = wfData().sheets.map(function(s){ return Object.assign({}, s); }); renderConfigRows(); var el=document.getElementById('gsheet-config-overlay'); if(el) el.classList.add('show'); if(typeof SoundFX!=='undefined'&&SoundFX&&SoundFX.open) SoundFX.open(); };
     if(cfgBtn) cfgBtn.addEventListener('click', openCfg);
     if(cfgMenu) cfgMenu.addEventListener('click', openCfg);
 
@@ -1370,23 +1429,25 @@
     });
 
     var cancelBtn = document.getElementById('btn-gsheet-config-cancel');
-    if(cancelBtn) cancelBtn.addEventListener('click', function(){ var el=document.getElementById('gsheet-config-overlay'); if(el) el.classList.remove('show'); });
+    if(cancelBtn) cancelBtn.addEventListener('click', function(){ _cfgDraft = null; var el=document.getElementById('gsheet-config-overlay'); if(el) el.classList.remove('show'); });
 
     var saveBtn = document.getElementById('btn-gsheet-config-save');
     if(saveBtn) saveBtn.addEventListener('click', function(){
       var w = wfData();
-      w.sheets = [];
-      document.querySelectorAll('.gsheet-cfg-row').forEach(function(row){
-        var name = row.querySelector('.gsc-name').value.trim();
-        var url = row.querySelector('.gsc-url').value.trim();
+      cfgSyncDraftFromDom();
+      var newSheets = [];
+      (_cfgDraft || []).forEach(function(s){
+        var url = String(s.url||'').trim();
         if(!url) return;
-        w.sheets.push({
-          name: name || 'شيت '+(w.sheets.length+1),
+        newSheets.push({
+          name: String(s.name||'').trim() || 'شيت '+(newSheets.length+1),
           url: url,
-          enabled: row.dataset.enabled !== 'false',
-          intervalMin: Math.max(1, Number(row.querySelector('.gsc-interval').value)||2)
+          enabled: s.enabled !== false,
+          intervalMin: Math.max(1, Number(s.intervalMin)||2)
         });
       });
+      w.sheets = newSheets;
+      _cfgDraft = null;
       persistWf().then(function(){
         var overlay = document.getElementById('gsheet-config-overlay');
         if(overlay) overlay.classList.remove('show');
@@ -1398,28 +1459,29 @@
 
     var addRowBtn = document.getElementById('btn-gsheet-add-row');
     if(addRowBtn) addRowBtn.addEventListener('click', function(){
-      var w = wfData();
-      w.sheets.push({name:'',url:'',enabled:true,intervalMin:2});
+      cfgSyncDraftFromDom();
+      if(!_cfgDraft) _cfgDraft = wfData().sheets.map(function(s){ return Object.assign({}, s); });
+      _cfgDraft.push({name:'',url:'',enabled:true,intervalMin:2});
       renderConfigRows();
     });
 
     var configRows = document.querySelector('[data-gsheet-config-rows]');
     if(configRows) configRows.addEventListener('click', function(e){
       if(e.target.classList.contains('gsc-del')){
-        var w = wfData(); var i = Number(e.target.dataset.row);
-        w.sheets.splice(i,1); renderConfigRows();
+        cfgSyncDraftFromDom();
+        var i0 = Number(e.target.dataset.row);
+        if(_cfgDraft) _cfgDraft.splice(i0,1);
+        renderConfigRows();
       }
       if(e.target.classList.contains('gsc-toggle')){
         // إيقاف/تشغيل فوري لشيت معيّن — يُحفظ ويُعاد جدولة الجلب مباشرة
         // بدون الحاجة للضغط على «حفظ» بشكل منفصل.
-        var w = wfData(); var i = Number(e.target.dataset.row);
-        if(w.sheets[i]){
-          w.sheets[i].enabled = !(w.sheets[i].enabled !== false);
-          persistWf().then(function(){
-            renderConfigRows();
-            restartTimer();
-            showToast(w.sheets[i].enabled ? 'تم تشغيل الشيت' : 'تم إيقاف الشيت');
-          });
+        cfgSyncDraftFromDom();
+        var i = Number(e.target.dataset.row);
+        if(_cfgDraft && _cfgDraft[i]){
+          _cfgDraft[i].enabled = !(_cfgDraft[i].enabled !== false);
+          renderConfigRows();
+          showToast((_cfgDraft[i].enabled ? 'الشيت سيعمل' : 'الشيت سيتوقف') + ' — اضغط «حفظ» لتطبيق التغيير');
         }
       }
     });
@@ -1604,6 +1666,28 @@
     };
     w.pending.forEach(fix);
     w.rejected.forEach(fix);
+    // ترحيلة مرة واحدة: كانت الأسماء تُخزَّن مهروبة (&amp; ...) — نعيدها لنصها الأصلي
+    if(!w.unescapeMigrated){
+      var TXT = ['name','phone','nationality','courseType','channel','sheetName'];
+      var un = function(p){
+        if(!p || typeof p !== 'object') return;
+        TXT.forEach(function(k){
+          if(typeof p[k] === 'string' && /&(amp|lt|gt|quot|#39);/.test(p[k])){ p[k] = unescapeHtmlText(p[k]); changed = true; }
+        });
+      };
+      w.pending.forEach(un); w.rejected.forEach(un); w.approved.forEach(un);
+      var recIds = {};
+      w.approved.forEach(function(a){ if(a && a.clientRecordId) recIds[a.clientRecordId] = 1; });
+      var fixedClients = false;
+      (typeof clients!=='undefined' && Array.isArray(clients) ? clients : []).forEach(function(c){
+        if(!recIds[c.id]) return;
+        ['name','phone','nationality','courseType'].forEach(function(k){
+          if(typeof c[k] === 'string' && /&(amp|lt|gt|quot|#39);/.test(c[k])){ c[k] = unescapeHtmlText(c[k]); fixedClients = true; }
+        });
+      });
+      if(fixedClients && typeof saveClients === 'function'){ try{ saveClients(); }catch(e){} }
+      w.unescapeMigrated = true; changed = true;
+    }
     if(changed) persistWf();
     return changed;
   }
@@ -1642,6 +1726,7 @@
     }, 2500);
   }
 
+  window.restartTimer = restartTimer; // يستدعيها app-boot.js بعد اكتمال تحميل الإعدادات
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();
