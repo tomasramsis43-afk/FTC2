@@ -1,4 +1,4 @@
-// Generates one static page per product (hospital.html, training.html, erp.html, iptv.html).
+// Generates one static page per product (hospital.html, training.html, erp.html, water.html, iptv.html).
 // Text is pre-filled in English so the pages read well without JavaScript and for search engines;
 // js/page.js switches the language exactly like the home page does.
 // Run: node tools/build-pages.mjs
@@ -114,7 +114,7 @@ ${nav}
   <section class="p-others" aria-labelledby="others-h">
     <div class="wrap">
       <h2 id="others-h" class="reveal" ${I('otherH')}</h2>
-      <div class="cards three">${others.map((x) => `
+      <div class="cards others">${others.map((x) => `
         <div class="product-card reveal" style="${vars(x)}">
           <a href="${x.slug}">
             <span class="shine"></span>

@@ -1,4 +1,4 @@
-// Entry point for the product pages (hospital.html, training.html, erp.html, iptv.html).
+// Entry point for the product pages (hospital.html, training.html, erp.html, water.html, iptv.html).
 import { CONFIG } from './config.js';
 import { DEFAULT_LANG, LANGS, PRODUCTS } from './content.js';
 import { applyLang } from './render.js';

@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { openPage } from './helpers.mjs';
 import { buildWhatsAppUrl } from '../js/contact.js';
 
-test('English is the default, LTR, with the four Trova products', async () => {
+test('English is the default, LTR, with the five Trova products', async () => {
   const { page, errors, requests, close } = await openPage();
   try {
     assert.equal(await page.getAttribute('html', 'lang'), 'en');
     assert.equal(await page.getAttribute('html', 'dir'), 'ltr');
-    assert.deepEqual(await page.$$eval('section[data-product]', (s) => s.map((x) => x.dataset.product)), ['hospital', 'nabd', 'erp', 'iptv']);
-    assert.deepEqual(await page.$$eval('#cards h3', (h) => h.map((x) => x.textContent.trim())), ['Trova Hospital', 'Trova Training Center', 'Trova ERP', 'Trova IPTV']);
+    assert.deepEqual(await page.$$eval('section[data-product]', (s) => s.map((x) => x.dataset.product)), ['hospital', 'nabd', 'erp', 'water', 'iptv']);
+    assert.deepEqual(await page.$$eval('#cards h3', (h) => h.map((x) => x.textContent.trim())), ['Trova Hospital', 'Trova Training Center', 'Trova ERP', 'Trova Water', 'Trova IPTV']);
     assert.match(await page.getAttribute('.whatsapp-fab', 'href'), /^https:\/\/wa\.me\/201559287757\?text=/);
     assert.deepEqual(errors, []);
     assert.ok(requests.every((u) => u.startsWith('http://127.0.0.1') || u.startsWith('data:')), 'no external requests');
@@ -31,12 +31,13 @@ test('every product has a full overview in both languages, and photos instead of
   const { page, errors, close } = await openPage({ args: ['--disable-webgl', '--disable-3d-apis'] });
   try {
     assert.equal(await page.locator('canvas').count(), 0);
-    assert.equal(await page.locator('.overview').count(), 4);
-    assert.equal(await page.locator('.stage .frame img').count(), 4);
-    const en = await page.textContent('#erp .overview');
-    assert.ok(en.includes('Contracts and installments'));
+    assert.equal(await page.locator('.overview').count(), 5);
+    assert.equal(await page.locator('.stage .frame img').count(), 5);
+    const en = await page.textContent('#water .overview');
+    assert.ok(en.includes('Contracts & installments'));
+    assert.ok(!(await page.textContent('#erp .overview')).includes('installments'), 'contracts belong to Trova Water, not Trova ERP');
     await page.click('#lang');
-    const ar = await page.textContent('#erp .overview');
+    const ar = await page.textContent('#water .overview');
     assert.ok(ar.includes('العقود والأقساط'));
     assert.ok(!(await page.textContent('body')).includes('undefined'));
     await page.click('#lang');
@@ -49,7 +50,7 @@ test('reduced motion: content and final numbers visible immediately', async () =
   const { page, close } = await openPage({ reducedMotion: 'reduce' });
   try {
     await page.waitForTimeout(500);
-    assert.deepEqual(await page.$$eval('[data-count]', (e) => e.map((x) => x.textContent)), ['4', '15+', '4', '24/7']);
+    assert.deepEqual(await page.$$eval('[data-count]', (e) => e.map((x) => x.textContent)), ['5', '15+', '4', '24/7']);
     assert.ok(await page.$$eval('.reveal', (e) => e.every((x) => getComputedStyle(x).opacity === '1')));
   } finally { await close(); }
 });
@@ -107,7 +108,8 @@ test('reduced motion: showreel does not autoplay', async () => {
 for (const [slug, id, name, item, itemAr] of [
   ['hospital', 'hospital', 'Trova Hospital', 'Blood bank', 'بنك الدم'],
   ['training', 'nabd', 'Trova Training Center', 'Search by ID', 'بحث بالرقم القومي'],
-  ['erp', 'erp', 'Trova ERP', 'Contracts and installments', 'العقود والأقساط'],
+  ['erp', 'erp', 'Trova ERP', 'Commission rules', 'قواعد العمولات'],
+  ['water', 'water', 'Trova Water', '5-stage and 7-stage filter models', 'موديلات فلاتر 5 مراحل و7 مراحل'],
   ['iptv', 'iptv', 'Trova IPTV', 'M3U playlists', 'قوائم M3U'],
 ]) {
   test(`product page /${slug}: full modules in both languages, form preselects the product`, async () => {
@@ -117,7 +119,7 @@ for (const [slug, id, name, item, itemAr] of [
       assert.ok((await page.textContent('h1')).includes(name));
       assert.ok((await page.textContent('#modules')).includes(item));
       assert.equal(await page.inputValue('#f-product'), id);
-      assert.equal(await page.locator('.cards.three .product-card').count(), 3);
+      assert.equal(await page.locator('.cards.others .product-card').count(), 4);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
       await page.click('#lang');
       assert.equal(await page.getAttribute('html', 'dir'), 'rtl');
@@ -132,6 +134,6 @@ test('home page links every product to its own page', async () => {
   const { page, close } = await openPage();
   try {
     const hrefs = await page.$$eval('#cards a', (as) => as.map((a) => a.getAttribute('href')));
-    assert.deepEqual(hrefs, ['hospital', 'training', 'erp', 'iptv']);
+    assert.deepEqual(hrefs, ['hospital', 'training', 'erp', 'water', 'iptv']);
   } finally { await close(); }
 });

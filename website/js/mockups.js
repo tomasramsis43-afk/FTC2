@@ -72,6 +72,7 @@ export function iconSVG(id) {
     hospital: '<path d="M26 8h12v18h18v12H38v18H26V38H8V26h18z" fill="currentColor"/>',
     nabd: '<path d="M32 10 4 22l28 12 28-12zM14 27v12c0 4 8 9 18 9s18-5 18-9V27l-18 8z" fill="currentColor"/><path d="M58 22v16" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>',
     erp: '<g fill="currentColor"><rect x="6" y="6" width="22" height="22" rx="5"/><rect x="36" y="6" width="22" height="22" rx="5" opacity=".6"/><rect x="6" y="36" width="22" height="22" rx="5" opacity=".6"/><rect x="36" y="36" width="22" height="22" rx="5"/></g>',
+    water: '<path d="M32 6C24 18 14 28 14 40a18 18 0 0 0 36 0C50 28 40 18 32 6z" fill="currentColor"/><path d="M24 42a8 8 0 0 0 8 8" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".7"/>',
     iptv: '<rect x="4" y="10" width="56" height="38" rx="7" fill="none" stroke="currentColor" stroke-width="5"/><path d="M26 20l14 9-14 9z" fill="currentColor"/><path d="M20 56h24" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>',
   };
   return `<svg class="icon" viewBox="0 0 64 64" aria-hidden="true">${icons[id]}</svg>`;
