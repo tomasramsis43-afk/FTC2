@@ -1,5 +1,7 @@
 /* i18n-en.js — Arabic→English UI dictionary used by i18n-dom.js (generated; numbers are normalized to {n}). */
 window.UX_I18N_EN = {
+  "⏬ جلب من أركان للمحدد": "⏬ Fetch selected from Arkkan",
+  "⏹ إيقاف الجلب": "⏹ Stop fetching",
   "الحركات المالية — الصناديق الأربعة": "Transactions — the four cash boxes",
   "حركات الصناديق": "Cash box transactions",
   "🗂 سجل الحركات الملغاة": "🗂 Voided transactions log",

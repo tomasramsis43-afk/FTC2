@@ -3334,7 +3334,97 @@ document.addEventListener('click', e => {
   if (e.target.closest('#btn-bulk-arkkan-stop')) { _bulkSubmitStop = true; return; }
   if (e.target.closest('#btn-bulk-arkkan-refnum')) { arkkanBulkRefNumSelected(); return; }
   if (e.target.closest('#btn-bulk-arkkan-refnum-stop')) { _bulkRefNumStop = true; return; }
+  if (e.target.closest('#btn-bulk-arkkan-fetchall')) { arkkanBulkFetchAllSelected(); return; }
+  if (e.target.closest('#btn-bulk-arkkan-fetchall-stop')) { _bulkFetchAllStop = true; return; }
 });
+
+/* ══════════════════════════════════════════════
+   8.55) جلب كل شيء من أركان للمحددين في شيت العملاء
+   ── نفس زر «⏬ جلب من أركان» في كرت العميل لكن لعدة عملاء: يجلب الرقم
+      المرجعي لو ناقص، ثم يقارن كل الحقول (رقم الفاتورة/الدورة/الحقيبة،
+      تواريخ الفاتورة/الدورة/الحقيبة/الصلاحية، قيمة الفاتورة) ويحدّث أي فرق.
+      عميل واحد وراء الآخر (الوكيل صفحة متصفح واحدة)، مع إيقاف تلقائي عند
+      أخطاء متتالية أو حاجبة. ──
+   ══════════════════════════════════════════════ */
+let _bulkFetchAllRunning = false;
+let _bulkFetchAllStop = false;
+
+async function arkkanBulkFetchAllSelected() {
+  const ids = [...selectedClientIds].filter(id => clients.some(c => c.id === id));
+  if (!ids.length) { showToast('لا يوجد عملاء محددين', 'info'); return; }
+  if (_bulkFetchAllRunning) return;
+  if (_arkkanExamRunLock.active) { arkkanExamRunBusyMessage(); return; }
+  if (!SERVER_AUTH_TOKEN) { showToast('لا يوجد اتصال بالخادم حالياً', 'error'); return; }
+  const creds = arkkanBasesCreds();
+  const canRef = !!(creds.user && creds.pass);
+
+  _bulkFetchAllRunning = true;
+  _bulkFetchAllStop = false;
+  arkkanExamAcquireRunLock('جلب المحددين من أركان', { stoppable: false, total: ids.length });
+
+  const btn = document.getElementById('btn-bulk-arkkan-fetchall');
+  const stopBtn = document.getElementById('btn-bulk-arkkan-fetchall-stop');
+  const statusEl = document.getElementById('bulk-arkkan-fetchall-status');
+  if (btn) btn.style.display = 'none';
+  if (stopBtn) stopBtn.style.display = '';
+  if (statusEl) { statusEl.style.display = ''; statusEl.textContent = '⏳ جاري الجلب من أركان...'; }
+
+  let updated = 0, same = 0, failed = 0, refs = 0, done = 0;
+  const failMsgs = [];
+  const guard = arkkanFailGuard();
+  let haltReason = '';
+
+  try {
+    for (const id of ids) {
+      if (_bulkFetchAllStop) break;
+      const c = clients.find(x => x.id === id);
+      if (!c) { done++; continue; }
+      const identity = String(c.clientId || '').trim();
+      if (!identity) { failed++; failMsgs.push(`${c.name}: لا يوجد رقم هوية`); done++; continue; }
+      try {
+        let referNum = String(c.referNum || '').trim();
+        if (!referNum && canRef) {
+          try {
+            const got = await arkkanFetchAndStoreRefNum(id, identity);
+            referNum = got.refNum;
+            refs++;
+          } catch (e) {
+            // بلا رقم مرجعي نكمل الجلب العادي — قد يرجع بيانات جزئية
+            failMsgs.push(`${c.name}: الرقم المرجعي — ${String(e.message).slice(0, 60)}`);
+          }
+        }
+        const res = await arkkanFetchAndAutoUpdate(identity, referNum);
+        guard.ok();
+        const live = arkkanLiveClient(id, identity);
+        if (live) live.arkkanDataCheck = Date.now();
+        if (res.updated > 0) updated++; else same++;
+      } catch (err) {
+        failed++;
+        failMsgs.push(`${c.name}: ${String(err.message).slice(0, 80)}`);
+        const why = guard.fail(err);
+        if (why) { haltReason = why; done++; break; }
+      }
+      done++;
+      if (typeof arkkanRunbarSetProgress === 'function') arkkanRunbarSetProgress(done, ids.length);
+      if (statusEl) statusEl.textContent = `⏳ ${done}/${ids.length} · ✅ ${updated} محدّث · ＝ ${same} مطابق · ❌ ${failed}`;
+      if (typeof renderTable === 'function') { try { renderTable(); } catch (e) {} }
+    }
+  } finally {
+    _bulkFetchAllRunning = false;
+    arkkanExamReleaseRunLock();
+    if (statusEl) statusEl.style.display = 'none';
+    if (btn) btn.style.display = '';
+    if (stopBtn) stopBtn.style.display = 'none';
+    if (typeof renderTable === 'function') { try { renderTable(); } catch (e) {} }
+  }
+
+  let msg = `انتهى جلب ${done}/${ids.length}: ✅ ${updated} محدّث · ＝ ${same} مطابق · ❌ ${failed} فشل`;
+  if (refs) msg += ` · 🔖 ${refs} رقم مرجعي`;
+  if (!canRef) msg += ' — (الرقم المرجعي لم يُجلب: ضع بيانات منصة إدارة النظام في «مزامنة أركان»)';
+  if (haltReason) msg = `⏸ توقف تلقائياً: ${haltReason} — ` + msg;
+  showToast(msg.slice(0, 260), (failed || haltReason) ? 'error' : 'success');
+  if (failMsgs.length) console.warn('أركان جلب المحددين — ملاحظات:', failMsgs);
+}
 
 /* ══════════════════════════════════════════════
    8.6) جلب الرقم المرجعي فقط للمحددين في شيت العملاء

@@ -331,6 +331,13 @@
           </div>
         </div>
         <div class="bulk-act">
+          <button type="button" class="btn btn-ghost btn-sm bulk-btn" id="btn-bulk-arkkan-fetchall" title="جلب كل بيانات أركان لكل عميل محدد: الرقم المرجعي (لو ناقص) ورقم الفاتورة ورقم الدورة وإيصال الحقيبة والتواريخ وقيمة الفاتورة — ويحدّث أي فرق">⏬ جلب من أركان للمحدد</button>
+          <div class="bulk-act-meta">
+            <button type="button" class="btn btn-ghost btn-sm bulk-stop" id="btn-bulk-arkkan-fetchall-stop" style="display:none;">⏹ إيقاف الجلب</button>
+            <span id="bulk-arkkan-fetchall-status" class="bulk-status mono" style="display:none;"></span>
+          </div>
+        </div>
+        <div class="bulk-act">
           <button type="button" class="btn btn-ghost btn-sm bulk-btn" id="btn-bulk-arkkan-refnum" title="جلب الرقم المرجعي لكل عميل محدد من منصة إدارة النظام (بحث برقم الهوية فقط) وملء حقل الرقم المرجعي له — واحد وراء واحد">🔖 أرقام مرجعية للمحدد</button>
           <div class="bulk-act-meta">
             <button type="button" class="btn btn-ghost btn-sm bulk-stop" id="btn-bulk-arkkan-refnum-stop" style="display:none;">⏹ إيقاف</button>
