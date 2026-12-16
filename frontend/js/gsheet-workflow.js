@@ -1182,20 +1182,59 @@
     return escHtml(p.channel||'');
   }
 
+  /* ----- بحث + تحديد متعدد ----- */
+  var _selPending = {};
+  function searchTerm(inputId){
+    var el = document.getElementById(inputId);
+    return el ? String(el.value||'').trim().toLowerCase() : '';
+  }
+  function rowMatches(p, term){
+    if(!term) return true;
+    return [p.sheetName,p.clientId,p.name,p.phone,p.nationality,p.courseType,p.channel,p.date].join(' ').toLowerCase().indexOf(term) >= 0;
+  }
+  function updateSelUi(visibleIds){
+    var ids = Object.keys(_selPending).filter(function(k){ return _selPending[k]; });
+    var cnt = document.getElementById('gsheet-sel-count');
+    var btn = document.getElementById('btn-gsheet-approve-selected');
+    if(cnt) cnt.textContent = ids.length ? ('محدد: '+ids.length) : '';
+    if(btn) btn.disabled = !ids.length;
+    var all = document.getElementById('gsheet-pending-selall');
+    if(all && visibleIds){
+      var n = visibleIds.filter(function(i){ return _selPending[i]; }).length;
+      all.checked = visibleIds.length>0 && n===visibleIds.length;
+      all.indeterminate = n>0 && n<visibleIds.length;
+    }
+  }
+
   function renderPending(w){
     var tbody = document.getElementById('gsheet-pending-body');
     var empty = document.getElementById('gsheet-pending-empty');
     if(!tbody) return;
     tbody.innerHTML = '';
-    var visible = w.pending.filter(function(p){ return p.status!=='APPROVED' && p.status!=='REJECTED'; });
-    if(!visible.length){ if(empty) empty.style.display=''; return; }
+    var all = w.pending.filter(function(p){ return p.status!=='APPROVED' && p.status!=='REJECTED'; });
+    // نزيل من التحديد أي صف لم يعد موجوداً
+    var existing = {}; all.forEach(function(p){ existing[p.id] = 1; });
+    Object.keys(_selPending).forEach(function(k){ if(!existing[k]) delete _selPending[k]; });
+    var term = searchTerm('gsheet-pending-search');
+    var visible = all.filter(function(p){ return rowMatches(p, term); });
+    if(!visible.length){
+      if(empty){
+        empty.style.display='';
+        var sp = empty.querySelector('span');
+        if(sp) sp.textContent = all.length ? 'لا نتائج مطابقة للبحث.' : 'لا توجد صفوف بانتظار الاعتماد من الشيتات حالياً.';
+      }
+      updateSelUi([]);
+      return;
+    }
     if(empty) empty.style.display='none';
     visible.forEach(function(p){
       var tr=document.createElement('tr');
       var statusClass = '';
       if(p.status==='PROCESSING') statusClass=' style="opacity:0.6;"';
       else if(p.status==='FAILED') statusClass=' style="background:rgba(255,0,0,0.05);"';
-      tr.innerHTML = '<td'+statusClass+'>'+escHtml(p.sheetName||'')+'</td>'+
+      var canSel = (p.status!=='PROCESSING' && p.status!=='FAILED');
+      tr.innerHTML = '<td style="text-align:center;">'+(canSel?'<input type="checkbox" class="gs-sel" data-id="'+escHtml(p.id)+'"'+(_selPending[p.id]?' checked':'')+'>':'')+'</td>'+
+        '<td'+statusClass+'>'+escHtml(p.sheetName||'')+'</td>'+
         '<td class="mono"'+statusClass+'>'+escHtml(p.clientId||'')+'</td>'+
         '<td'+statusClass+'>'+escHtml(p.name||'')+'</td>'+
         '<td class="mono"'+statusClass+'>'+escHtml(p.phone||'')+'</td>'+
@@ -1208,6 +1247,7 @@
         '<td style="white-space:nowrap;"'+statusClass+'>'+rowActions(p,false)+'</td>';
       tbody.appendChild(tr);
     });
+    updateSelUi(visible.filter(function(p){ return p.status!=='PROCESSING' && p.status!=='FAILED'; }).map(function(p){ return p.id; }));
   }
 
   function renderRejected(w){
@@ -1215,9 +1255,18 @@
     var empty = document.getElementById('gsheet-rejected-empty');
     if(!tbody) return;
     tbody.innerHTML = '';
-    if(!w.rejected.length){ if(empty) empty.style.display=''; return; }
+    var rterm = searchTerm('gsheet-rejected-search');
+    var rlist = w.rejected.filter(function(p){ return rowMatches(p, rterm); });
+    if(!rlist.length){
+      if(empty){
+        empty.style.display='';
+        var rsp = empty.querySelector('span');
+        if(rsp) rsp.textContent = w.rejected.length ? 'لا نتائج مطابقة للبحث.' : 'لا توجد صفوف مرفوضة حالياً.';
+      }
+      return;
+    }
     if(empty) empty.style.display='none';
-    w.rejected.forEach(function(p){
+    rlist.forEach(function(p){
       var tr=document.createElement('tr');
       tr.innerHTML = '<td>'+escHtml(p.sheetName||'')+'</td>'+
         '<td class="mono">'+escHtml(p.clientId||'')+'</td>'+
@@ -1561,6 +1610,26 @@
       }
     });
 
+    ['gsheet-pending-search','gsheet-rejected-search'].forEach(function(sid){
+      var el = document.getElementById(sid);
+      if(el) el.addEventListener('input', function(){ var w2 = wfData(); renderPending(w2); renderRejected(w2); });
+    });
+    if(body) body.addEventListener('change', function(e){
+      var t = e.target;
+      if(t.classList && t.classList.contains('gs-sel')){
+        _selPending[t.dataset.id] = t.checked;
+        var vis = [].map.call(document.querySelectorAll('#gsheet-pending-body .gs-sel'), function(x){ return x.dataset.id; });
+        updateSelUi(vis);
+      } else if(t.id === 'gsheet-pending-selall'){
+        document.querySelectorAll('#gsheet-pending-body .gs-sel').forEach(function(x){
+          x.checked = t.checked; _selPending[x.dataset.id] = t.checked;
+        });
+        updateSelUi([].map.call(document.querySelectorAll('#gsheet-pending-body .gs-sel'), function(x){ return x.dataset.id; }));
+      }
+    });
+    var bulkBtn = document.getElementById('btn-gsheet-approve-selected');
+    if(bulkBtn) bulkBtn.addEventListener('click', approveSelected);
+
     var editCancel = document.getElementById('btn-gsheet-edit-cancel');
     if(editCancel) editCancel.addEventListener('click', function(){
       var overlay = document.getElementById('gsheet-edit-overlay');
@@ -1569,6 +1638,42 @@
     });
     var editSave = document.getElementById('btn-gsheet-edit-save');
     if(editSave) editSave.addEventListener('click', saveEdit);
+  }
+
+  /* ===================== Approve Selected (bulk) ===================== */
+
+  var _bulkApproving = false;
+  async function approveSelected(){
+    if(_bulkApproving) return;
+    var w = wfData();
+    var ids = Object.keys(_selPending).filter(function(k){ return _selPending[k]; });
+    var items = ids.map(function(i){ return w.pending.find(function(p){ return p.id===i; }); }).filter(Boolean);
+    if(!items.length){ showToast('لا يوجد صفوف محددة'); return; }
+    // صفوف طريقة دفعها غير معروفة أو هويتها غير صالحة لا تُعتمد جماعياً — تُترك للمراجعة
+    var ok = [], skipped = [];
+    items.forEach(function(p){
+      var chanOk = !String(p.channel||'').trim() || !!resolveChannelName(p.channel);
+      if(chanOk && !validateClientIdFormat(p.clientId).length) ok.push(p); else skipped.push(p);
+    });
+    if(!ok.length){ showToast('كل الصفوف المحددة تحتاج مراجعة (طريقة دفع غير معروفة أو هوية غير صالحة) — عدّلها أولاً'); return; }
+    if(!window.confirm('اعتماد '+ok.length+' عميل وترحيل مدفوعاتهم للحركات المالية؟'+(skipped.length?'\n(سيُترك '+skipped.length+' صف للمراجعة)':''))) return;
+    _bulkApproving = true;
+    var btn = document.getElementById('btn-gsheet-approve-selected');
+    var done = 0, failed = 0;
+    try{
+      for(var i=0;i<ok.length;i++){
+        if(btn) btn.textContent = '⏳ '+(i+1)+'/'+ok.length;
+        var before = wfData().approved.length;
+        try{ await approvePending(ok[i].id); }catch(e){ failed++; continue; }
+        if(wfData().approved.length > before) done++; else failed++;
+        delete _selPending[ok[i].id];
+      }
+    } finally {
+      _bulkApproving = false;
+      if(btn) btn.textContent = '✔ اعتماد المحدد';
+      renderAll();
+    }
+    showToast('اعتماد جماعي: ✅ '+done+(failed?' · ❌ '+failed:'')+(skipped.length?' · ⚠ '+skipped.length+' تُركت للمراجعة':''));
   }
 
   /* ===================== Retry / Dismiss Failed ===================== */

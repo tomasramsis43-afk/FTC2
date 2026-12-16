@@ -413,10 +413,16 @@
       </div>
       <div class="gsheet-tab-pane" data-gsheet-pane="pending">
         <div class="hint hint-info" style="margin-bottom:10px;">الصفوف الجديدة المُجلَبة من شيتات جوجل تظهر هنا. اضغط «اعتماد» لنقل العميل تلقائياً إلى شيت العملاء مع ترحيل المدفوع إلى شيت الحركات المالية، أو «رفض» لتحريكه إلى تبويب المرفوض (لا يُحذف من الشيت ولا يعود تلقائياً). يمكنك تعديل بيانات أي صف قبل الاعتماد.</div>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+          <input type="search" id="gsheet-pending-search" placeholder="🔍 بحث: اسم / هوية / جوال / دورة / شيت" style="flex:1; min-width:220px; max-width:360px;" autocomplete="off">
+          <span class="spacer"></span>
+          <span id="gsheet-sel-count" class="hint" style="margin:0;"></span>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-gsheet-approve-selected" disabled>✔ اعتماد المحدد</button>
+        </div>
         <div class="table-scroll" style="max-height:48vh;">
           <table>
             <thead><tr>
-              <th>اسم الشيت</th><th>رقم الهوية</th><th>الاسم</th><th>الجوال</th><th>الجنسية</th><th>الدورة</th><th>المدفوع</th><th>طريقة الدفع</th><th>التاريخ</th><th>الحالة مع الشيت</th><th></th>
+              <th style="width:34px;text-align:center;"><input type="checkbox" id="gsheet-pending-selall" title="تحديد كل الظاهر"></th><th>اسم الشيت</th><th>رقم الهوية</th><th>الاسم</th><th>الجوال</th><th>الجنسية</th><th>الدورة</th><th>المدفوع</th><th>طريقة الدفع</th><th>التاريخ</th><th>الحالة مع الشيت</th><th></th>
             </tr></thead>
             <tbody id="gsheet-pending-body"></tbody>
           </table>
@@ -428,6 +434,9 @@
       </div>
       <div class="gsheet-tab-pane" data-gsheet-pane="rejected" style="display:none;">
         <div class="hint hint-info" style="margin-bottom:10px;">الصفوف المرفوضة من الشيتات. يمكنك «استرجاع» أي صف لإعادته لتبويب الاعتماد (وتعديله ثم اعتماده) أو «اعتماد» مباشرة.</div>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+          <input type="search" id="gsheet-rejected-search" placeholder="🔍 بحث: اسم / هوية / جوال / دورة / شيت" style="flex:1; min-width:220px; max-width:360px;" autocomplete="off">
+        </div>
         <div class="table-scroll" style="max-height:48vh;">
           <table>
             <thead><tr>

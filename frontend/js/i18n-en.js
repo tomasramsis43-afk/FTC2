@@ -1,5 +1,8 @@
 /* i18n-en.js — Arabic→English UI dictionary used by i18n-dom.js (generated; numbers are normalized to {n}). */
 window.UX_I18N_EN = {
+  "🔍 بحث: اسم / هوية / جوال / دورة / شيت": "🔍 Search: name / ID / phone / course / sheet",
+  "✔ اعتماد المحدد": "✔ Approve selected",
+  "لا نتائج مطابقة للبحث.": "No results match the search.",
   "⏬ جلب من أركان للمحدد": "⏬ Fetch selected from Arkkan",
   "⏹ إيقاف الجلب": "⏹ Stop fetching",
   "الحركات المالية — الصناديق الأربعة": "Transactions — the four cash boxes",
