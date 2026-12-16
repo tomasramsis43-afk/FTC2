@@ -59,11 +59,41 @@ function renumberVaultSeqChronologically(){
   return totalRenumbered;
 }
 // هل هذا التاريخ يقع ضمن فترة محاسبية مُقفلة (بعد اعتماد قوائمها)؟
+/* قفل الفترة المحاسبية: المصدر الحقيقي هو السيرفر (/api/vault-lock — يكتبه الأدمن فقط).
+   settings.vaultLockedThrough يبقى نسخة محلية احتياطية للعمل بدون اتصال فقط. */
+let _vaultLockServer = null; // null = لم يُقرأ من السيرفر بعد
+function vaultLockedThroughDate(){
+  return _vaultLockServer !== null ? _vaultLockServer : (settings.vaultLockedThrough || '');
+}
 function isDateLocked(dateStr){
-  return !!(settings.vaultLockedThrough && dateStr && dateStr <= settings.vaultLockedThrough);
+  const lock = vaultLockedThroughDate();
+  return !!(lock && dateStr && dateStr <= lock);
+}
+async function putVaultLockToServer(through){
+  const r = await serverFetch('/api/vault-lock', { method:'PUT', body: JSON.stringify({ through: through || '' }), timeout: 20000 });
+  const d = await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(d.error || 'تعذّر حفظ القفل على السيرفر');
+  _vaultLockServer = d.through || '';
+  settings.vaultLockedThrough = _vaultLockServer;
+  return d;
+}
+async function refreshVaultLockFromServer(){
+  try{
+    const r = await serverFetch('/api/vault-lock', { timeout: 15000 });
+    if(!r.ok) return;
+    const d = await r.json();
+    // ترحيل لمرة واحدة: قفل قديم محفوظ داخل الإعدادات ولا يوجد قفل على السيرفر بعد
+    if(!d.version && settings.vaultLockedThrough && currentUserRole === 'admin'){
+      try{ await putVaultLockToServer(settings.vaultLockedThrough); }catch(e){ return; }
+    } else {
+      _vaultLockServer = d.through || '';
+      settings.vaultLockedThrough = _vaultLockServer;
+    }
+    if(typeof renderVaultLockStatus === 'function') renderVaultLockStatus();
+  }catch(e){ /* بدون اتصال: نكمل بالنسخة المحلية */ }
 }
 function vaultLockToast(){
-  showToast(`هذه الحركة ضمن فترة محاسبية مُقفلة حتى ${settings.vaultLockedThrough} — لا يمكن إضافتها أو تعديلها أو حذفها. لتغيير ذلك راجع "قفل الفترة المحاسبية" أعلى شاشة الحركات المالية`);
+  showToast(`هذه الحركة ضمن فترة محاسبية مُقفلة حتى ${vaultLockedThroughDate()} — لا يمكن إضافتها أو تعديلها أو حذفها. لتغيير ذلك يفتح الأدمن القفل من "قفل الفترة المحاسبية" في شاشة المحاسبة`);
 }
 // حذف منطقي (Soft Delete): تُنقل الحركة من السجل الفعّال إلى سجل الحركات الملغاة مع سبب موثّق، ولا تُحذف بياناتها نهائياً أبداً
 function softDeleteVaultTx(id, reason){

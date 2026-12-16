@@ -338,15 +338,15 @@
           </div>
         </div>
         <div class="bulk-act">
-          <div class="bulk-act">
-  <button type="button" class="btn btn-ghost btn-sm bulk-btn" id="btn-bulk-arkkan-attach" title="إلحاق كل عميل محدد بدورة في «مهام مركز التثقيف» — واحد وراء واحد. يفتح نافذة لكتابة رقم الدورة">📚 إلحاق بدورة للمحدد</button>
-  <div class="bulk-act-meta">
-    <button type="button" class="btn btn-ghost btn-sm bulk-stop" id="btn-bulk-arkkan-attach-stop" style="display:none;">⏹ إيقاف</button>
-    <button type="button" class="btn btn-ghost btn-sm bulk-btn" id="btn-bulk-arkkan-attach-retry" style="display:none;" title="إعادة محاولة الإلحاق للعملاء الفاشلين (آخر تشغيل)">🔄 إعادة لحاق</button>
-    <span id="bulk-arkkan-attach-status" class="bulk-status mono" style="display:none;"></span>
-  </div>
-</div>
-<button type="button" class="btn btn-gold btn-sm bulk-btn" id="btn-bulk-receipts-print" title="طباعة إيصال الدورة + إيصال الحقيبة لكل عميل محدد — تختار الطابعة مرة واحدة ثم تُطبع كلها تباعاً">🖨️ طباعة إيصالات المحدد</button>
+          <button type="button" class="btn btn-ghost btn-sm bulk-btn" id="btn-bulk-arkkan-attach" title="إلحاق كل عميل محدد بدورة في «مهام مركز التثقيف» — واحد وراء واحد. يفتح نافذة لكتابة رقم الدورة">📚 إلحاق بدورة للمحدد</button>
+          <div class="bulk-act-meta">
+            <button type="button" class="btn btn-ghost btn-sm bulk-stop" id="btn-bulk-arkkan-attach-stop" style="display:none;">⏹ إيقاف</button>
+            <button type="button" class="btn btn-ghost btn-sm bulk-btn" id="btn-bulk-arkkan-attach-retry" style="display:none;" title="إعادة محاولة الإلحاق للعملاء الفاشلين (آخر تشغيل)">🔄 إعادة لحاق</button>
+            <span id="bulk-arkkan-attach-status" class="bulk-status mono" style="display:none;"></span>
+          </div>
+        </div>
+        <div class="bulk-act">
+          <button type="button" class="btn btn-gold btn-sm bulk-btn" id="btn-bulk-receipts-print" title="طباعة إيصال الدورة + إيصال الحقيبة لكل عميل محدد — تختار الطابعة مرة واحدة ثم تُطبع كلها تباعاً">🖨️ طباعة إيصالات المحدد</button>
         </div>
         <div class="bulk-act bulk-act-danger">
           <button type="button" class="btn btn-danger btn-sm bulk-btn" id="btn-bulk-delete-selected" data-i18n="deleteSelected">🗑 حذف المحدد</button>
@@ -857,32 +857,12 @@
   <!-- VAULT / BANK / NETWORK -->
   <section class="view" id="view-vault">
     <div class="panel page-head" style="border-right:4px solid var(--gold); margin-bottom:14px;">
-      <h3 style="margin:0 0 4px;">الخزنة (كاش) · البنك · الشبكة</h3>
-      <p class="page-head-sub">حركات الخزنة والبنك والشبكة، مع الأرصدة والتصنيف التلقائي.</p>
-      <p class="hint-info" style="font-size:13px; color:var(--text-muted); margin:0;">عند تسجيل عميل ودفعه لمبلغ عبر طريقة دفع معيّنة، يُرحَّل المبلغ تلقائياً إلى الحساب المرتبط بها (حسب إعداد "طرق الدفع" في الإعدادات). استخدم فلتر "الوجهة" أدناه لعرض حركات حساب واحد فقط كأنه شيت مستقل.</p>
-    </div>
-
-    <div class="panel" style="border-right:4px solid var(--gold); margin-bottom:14px;">
-      <h3 style="margin:0 0 4px;"><span class="panel-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h13a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9l-5 4V5z"></path><path d="M8 9h8M8 12.5h5"></path></svg></span> إدخال سريع بالعربي الطبيعي</h3>
-      <p class="hint-info" style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px;">اكتب الحركة بجملة عادية وسيحاول البرنامج استخراج المبلغ وطريقة الدفع تلقائياً، ثم يفتح لك نموذج "حركة صادر جديدة" معبّأً مسبقاً — تراجعه وتؤكد الحفظ بنفسك دائماً. مثال: "دفعت 500 كهرباء نقدي" أو "صرفت 1200 صيانة تكييف شبكة".</p>
-      <div class="toolbar">
-        <input type="text" id="nl-expense-input" placeholder="مثال: دفعت 500 كهرباء نقدي" style="flex:1; min-width:240px;">
-        <button type="button" class="btn btn-gold" id="btn-nl-expense">تحليل وفتح النموذج</button>
-      </div>
-    </div>
-
-    <div class="panel" style="border-right:4px solid var(--navy); margin-bottom:14px;">
-      <h3 style="margin:0 0 4px;">قفل الفترة المحاسبية</h3>
-      <p class="hint-info" style="font-size:13px; color:var(--text-muted); margin:0 0 10px;">بعد اعتماد القوائم المالية لفترة معيّنة، اقفلها لمنع أي إضافة أو تعديل أو حذف لأي حركة مالية بتاريخ يقع ضمنها أو قبلها — حماية لسلامة الأرقام المعتمدة.</p>
-      <div class="computed" style="margin-bottom:10px;">
-        <span>الحالة الحالية: <b id="vault-lock-status" class="mono"></b></span>
-      </div>
-      <div class="toolbar">
-        <input type="date" id="vault-lock-date" title="قفل حتى تاريخ...">
-        <button class="btn btn-gold btn-sm" id="btn-vault-lock">قفل الفترة حتى هذا التاريخ</button>
-        <button class="btn btn-ghost btn-sm" id="btn-vault-unlock">فتح القفل (صلاحية استثنائية)</button>
-        <span class="spacer"></span>
-        <button class="btn btn-ghost btn-sm" id="btn-show-voided">سجل الحركات الملغاة</button>
+      <h3 style="margin:0 0 4px;">الحركات المالية — الصناديق الأربعة</h3>
+      <p class="page-head-sub">حركات الخزنة والبنك وشبكة المركز وشبكة المستوصف، مع الأرصدة والتصنيف التلقائي.</p>
+      <p class="hint-info" style="font-size:13px; color:var(--text-muted); margin:0;">عند تسجيل عميل ودفعه لمبلغ عبر طريقة دفع معيّنة، يُرحَّل المبلغ تلقائياً إلى الصندوق المرتبط بها (حسب إعداد "طرق الدفع" في الإعدادات). استخدم تبويبات الصناديق أدناه لعرض حركات صندوق واحد فقط كأنه شيت مستقل.</p>
+      <div class="toolbar vault-nl-row" style="margin:10px 0 0;" title="اكتب الحركة بجملة عادية وسيحاول البرنامج استخراج المبلغ وطريقة الدفع، ثم يفتح نموذج حركة صادر معبّأً مسبقاً لتراجعه وتحفظه بنفسك">
+        <input type="text" id="nl-expense-input" placeholder="✍️ إدخال سريع: دفعت 500 كهرباء نقدي" style="flex:1; min-width:220px;">
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-nl-expense">تحليل وفتح النموذج</button>
       </div>
     </div>
 
@@ -897,17 +877,17 @@
     <div class="grid-cards" id="vault-cards"></div>
 
     <div class="panel">
-      <h3>حركات الخزنة / البنك / الشبكة</h3>
+      <h3>حركات الصناديق</h3>
       <div class="toolbar">
         <input type="date" id="v-from" title="من تاريخ">
         <input type="date" id="v-to" title="إلى تاريخ">
-        <select id="v-filter-dest" data-multi-filter>
+        <span hidden><select id="v-filter-dest" data-multi-filter>
           <option value="">كل الحسابات</option>
           <option value="vault">الخزنة (كاش)</option>
           <option value="bank">البنك</option>
           <option value="network">شبكة المركز</option>
           <option value="network2">شبكة المستوصف</option>
-        </select>
+        </select></span><!-- الفلتر الفعلي للصندوق؛ تُتحكَّم فيه تبويبات الصناديق أعلاه -->
         <select id="v-filter-type" data-multi-filter><option value="">كل الحركات</option><option value="in">وارد فقط</option><option value="out">صادر فقط</option></select>
         <select id="v-filter-method" data-multi-filter title="فلترة حسب طريقة الدفع"></select>
         <select id="v-filter-category" data-multi-filter title="فلترة حسب التصنيف"></select>
@@ -932,6 +912,7 @@
           <div class="overflow-menu">
             <button class="btn btn-ghost btn-sm" id="btn-extract-nomethod">🔍 استخراج الحركات بدون طريقة دفع</button>
             <button class="btn btn-ghost btn-sm" id="btn-export-vault">تصدير التقرير CSV (حسب الفلتر الحالي)</button>
+            <button class="btn btn-ghost btn-sm" id="btn-show-voided">🗂 سجل الحركات الملغاة</button>
           </div>
         </div>
         <button class="btn btn-gold" id="btn-add-vault">+ حركة جديدة</button>
@@ -971,6 +952,50 @@
           <button class="btn btn-ghost btn-sm" id="vault-page-next">التالية ›</button>
           <button class="btn btn-ghost btn-sm" id="vault-page-last">الأخيرة »</button>
         </div>
+    </div>
+
+    <div class="panel">
+      <h3>اتجاه الحركات اليومي (حسب الفلتر الحالي)</h3>
+      <p class="hint-info" style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px;">يتحدّث تلقائياً مع أي تغيير في فلاتر التاريخ / الوجهة / النوع / البحث أعلاه.</p>
+      <div id="chart-vault-daily"></div>
+    </div>
+
+    <div class="panel">
+      <h3>المقبوضات حسب طريقة الدفع (حسب الفلتر الحالي)</h3>
+      <p class="hint-info" style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px;">الوارد فقط — كم دخل الصناديق بكل طريقة دفع ضمن نتائج الفلتر الحالي.</p>
+      <div id="chart-vault-method"></div>
+    </div>
+
+    <div class="panel">
+      <h3>المدفوعات حسب التصنيف (حسب الفلتر الحالي)</h3>
+      <p class="hint-info" style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px;">كل ما خرج من الصناديق (يشمل تمويل الحقائب والمسحوبات والقروض) — للمصروفات التشغيلية فقط راجع قائمة الدخل في المحاسبة.</p>
+      <div id="chart-expense-cat"></div>
+    </div>
+
+    <div class="panel" style="border-right:4px solid var(--gold-dark); margin-bottom:14px;">
+      <h3 style="margin:0 0 4px;">رصيد الخزنة المتوقع (تقديري)</h3>
+      <div id="vault-forecast-summary" style="font-size:13px; margin:0 0 6px;"></div>
+      <p class="hint-info" style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px;">الخط المتصل يمثّل الرصيد الفعلي للخزنة (كاش) خلال آخر 3 أسابيع، والخط المتقطع تقدير الأيام السبعة القادمة بناءً على متوسط أداء الفترة السابقة فقط — وليس ضماناً أو تنبؤاً دقيقاً.</p>
+      <div id="chart-cashflow-forecast"></div>
+    </div>
+
+    <div class="panel" id="vault-scheduled-panel" style="border-right:4px solid var(--gold); margin-bottom:14px;">
+      <h3 style="margin:0 0 4px;">الحركات المتكررة والمجدولة (شهرية)</h3>
+      <p class="hint-info" style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px;">أي قالب نشط يُنفَّذ تلقائياً كحركة خزنة فعلية عند وصول يوم الشهر المحدد (مرة واحدة فقط شهرياً)، مع تسجيله في سجل التدقيق وإمكانية التراجع عنه كأي حركة عادية.</p>
+      <div class="toolbar">
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-run-due-schedules">تشغيل الحركات المستحقة الآن</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-gold" id="btn-add-schedule">+ قالب مجدول جديد</button>
+      </div>
+      <div class="table-scroll cards-mobile">
+        <table>
+          <thead><tr><th>المستلم / البيان</th><th>التصنيف</th><th>المبلغ</th><th>الحساب</th><th>يوم الشهر</th><th>الحالة</th><th></th></tr></thead>
+          <tbody id="scheduled-vault-body"></tbody>
+        </table>
+      </div>
+      <h4 style="margin:16px 0 6px; color:var(--navy);">🔁 أنماط متكررة مكتشفة تلقائياً</h4>
+      <p class="hint-info" style="font-size:12.5px; color:var(--text-muted); margin:0 0 8px;">مصروفات تتكرر بفارق شهري تقريباً (نفس التصنيف والمستلم ومبلغ متقارب) — اقتراح فقط، ولن تتحول لقالب إلا بضغطك على الزر.</p>
+      <div id="vault-recurring-suggestions"></div>
     </div>
 
     <div class="panel" id="cash-count-panel" style="border-right:4px solid var(--teal); margin-bottom:14px;">
@@ -1034,64 +1059,12 @@
       </div>
     </div>
 
-
     <div class="panel">
       <h3>استيراد حركات وارد وصادر من Excel</h3>
-      <div class="hint hint-info">ملف Excel بالأعمدة: "التاريخ"، "نوع الحركة" (وارد / صادر)، "المبلغ"، "الحساب/الوجهة" (الخزنة (كاش) / البنك / الشبكة)، "طريقة الدفع"، "رقم الهوية" (اختياري — لربط حركة وارد بعميل مسجّل)، "البيان/الجهة" (لحركة وارد غير مرتبطة بعميل، مثال: شركاء، قرض، إيداع رأس مال)، "التصنيف" (لحركة صادر فقط)، "اسم مستلم المبلغ" (لحركة صادر فقط)، "رقم فاتورة الشبكة" (فقط إذا الوجهة = الشبكة)، "ملاحظات". كل صف يُضاف كحركة جديدة مستقلة في "الحركات المالية" حسب نوعها ويُعطى رقماً تسلسلياً رسمياً تلقائياً — الاستيراد لا يحدّث حركات موجودة، فقط يضيف حركات جديدة، ويتخطى تلقائياً أي صف بتاريخ يقع ضمن فترة محاسبية مُقفلة.</div>
+      <div class="hint hint-info">ملف Excel بالأعمدة: "التاريخ"، "نوع الحركة" (وارد / صادر)، "المبلغ"، "الحساب/الوجهة" (الخزنة (كاش) / البنك / شبكة المركز / شبكة المستوصف — أي اسم غيرها يُرفض الصف)، "طريقة الدفع"، "رقم الهوية" (اختياري — لربط حركة وارد بعميل مسجّل)، "البيان/الجهة" (لحركة وارد غير مرتبطة بعميل، مثال: شركاء، قرض، إيداع رأس مال)، "التصنيف" (لحركة صادر فقط)، "اسم مستلم المبلغ" (لحركة صادر فقط)، "رقم فاتورة الشبكة" (فقط إذا الوجهة = الشبكة)، "ملاحظات". كل صف يُضاف كحركة جديدة مستقلة في "الحركات المالية" حسب نوعها ويُعطى رقماً تسلسلياً رسمياً تلقائياً — الاستيراد لا يحدّث حركات موجودة، فقط يضيف حركات جديدة، ويتخطى تلقائياً أي صف بتاريخ يقع ضمن فترة محاسبية مُقفلة.</div>
       <button class="btn btn-ghost btn-sm" id="btn-template-vault-expenses">تحميل نموذج فارغ</button>
       <button class="btn btn-ghost btn-sm" id="btn-import-vault-expenses">استيراد من Excel</button>
       <input type="file" id="import-vaultexp-input" accept=".xlsx,.xls,.csv" style="display:none;">
-    </div>
-
-    <div class="panel">
-      <h3>اتجاه الحركات اليومي (حسب الفلتر الحالي)</h3>
-      <p class="hint-info" style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px;">يتحدّث تلقائياً مع أي تغيير في فلاتر التاريخ / الوجهة / النوع / البحث أعلاه.</p>
-      <div id="chart-vault-daily"></div>
-    </div>
-
-    <div class="panel" style="border-right:4px solid var(--gold-dark); margin-bottom:14px;">
-      <h3 style="margin:0 0 4px;">توقع التدفق النقدي القادم (تقديري)</h3>
-      <p class="hint-info" style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px;">الخط المتصل يمثّل الرصيد الفعلي للخزنة (كاش) خلال آخر 3 أسابيع، والخط المتقطع تقدير الأيام السبعة القادمة بناءً على متوسط أداء الفترة السابقة فقط — وليس ضماناً أو تنبؤاً دقيقاً.</p>
-      <div id="chart-cashflow-forecast"></div>
-    </div>
-
-    <div class="panel" id="vault-budget-glance-panel" style="border-right:4px solid var(--teal); margin-bottom:14px;">
-      <h3 style="margin:0 0 4px;">لمحة سريعة: الفعلي مقابل الموازنة (الشهر الحالي)</h3>
-      <p class="hint-info" style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px;">مبني على بيانات شاشة "الموازنة التقديرية (EPM)". لو لم تُدخل موازنة بعد لهذا الشهر ستظهر كصفر.</p>
-      <div class="grid-cards" id="vault-budget-glance-cards"></div>
-    </div>
-
-    <div class="panel" id="vault-recurring-panel" style="border-right:4px solid var(--gold); margin-bottom:14px;">
-      <h3 style="margin:0 0 4px;"><span class="panel-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2.5 20 5.5 17 8.5"></path><path d="M4 11V9a4 4 0 0 1 4-4h12"></path><path d="M7 21.5 4 18.5 7 15.5"></path><path d="M20 13v2a4 4 0 0 1-4 4H4"></path></svg></span> حركات متكررة مكتشفة</h3>
-      <p class="hint-info" style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px;">اكتشاف تلقائي لأنماط مصروفات تتكرر بفارق شهري تقريباً (نفس التصنيف والمستلم ومبلغ متقارب) — اقتراح فقط، ولن يتحول لقالب فعلي إلا بضغطك على الزر.</p>
-      <div id="vault-recurring-suggestions"></div>
-    </div>
-
-    <div class="panel" id="vault-scheduled-panel" style="border-right:4px solid var(--gold); margin-bottom:14px;">
-      <h3 style="margin:0 0 4px;">قوالب الحركات المجدولة (شهرية)</h3>
-      <p class="hint-info" style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px;">أي قالب نشط يُنفَّذ تلقائياً كحركة خزنة فعلية عند وصول يوم الشهر المحدد (مرة واحدة فقط شهرياً)، مع تسجيله في سجل التدقيق وإمكانية التراجع عنه كأي حركة عادية.</p>
-      <div class="toolbar">
-        <button type="button" class="btn btn-ghost btn-sm" id="btn-run-due-schedules">تشغيل الحركات المستحقة الآن</button>
-        <span class="spacer"></span>
-        <button type="button" class="btn btn-gold" id="btn-add-schedule">+ قالب مجدول جديد</button>
-      </div>
-      <div class="table-scroll cards-mobile">
-        <table>
-          <thead><tr><th>المستلم / البيان</th><th>التصنيف</th><th>المبلغ</th><th>الحساب</th><th>يوم الشهر</th><th>الحالة</th><th></th></tr></thead>
-          <tbody id="scheduled-vault-body"></tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="panel">
-      <h3>توزيع الحركات حسب طريقة الدفع (حسب الفلتر الحالي)</h3>
-      <p class="hint-info" style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px;">يتحدّث تلقائياً مع أي تغيير في فلاتر التاريخ / الوجهة / النوع / البحث أعلاه.</p>
-      <div id="chart-vault-method"></div>
-    </div>
-
-    <div class="panel">
-      <h3>توزيع المصروفات حسب التصنيف (خلال الفترة المحددة)</h3>
-      <div id="chart-expense-cat"></div>
     </div>
 
   </section>
@@ -1949,6 +1922,21 @@
         <div style="font-size:12.5px; color:var(--text-muted);" id="acc-period-label"></div>
       </div>
       <div class="hint hint-info" style="margin-top:0;">تُحسب "قائمة الدخل" عن الفترة المحددة أعلاه، بينما تُحسب "الميزانية العمومية" كأرصدة تراكمية حتى نهاية تلك الفترة (كما لو كانت لحظة إقفال الفترة).</div>
+    </div>
+
+    <div class="panel" id="vault-lock-panel" style="border-right:4px solid var(--navy); margin-bottom:14px;">
+      <h3 style="margin:0 0 4px;">قفل الفترة المحاسبية</h3>
+      <p class="hint-info" style="font-size:13px; color:var(--text-muted); margin:0 0 10px;">بعد اعتماد القوائم المالية لفترة معيّنة، اقفلها لمنع أي إضافة أو تعديل أو حذف لأي حركة مالية بتاريخ يقع ضمنها أو قبلها — حماية لسلامة الأرقام المعتمدة.</p>
+      <div class="computed" style="margin-bottom:10px;">
+        <span>الحالة الحالية: <b id="vault-lock-status" class="mono"></b></span>
+      </div>
+      <div class="hint hint-info" id="vault-lock-admin-note" hidden style="margin:0 0 6px;">قفل الفترة وفتحها صلاحية للأدمن فقط.</div>
+      <div class="toolbar">
+        <input type="date" class="vault-lock-admin" id="vault-lock-date" title="قفل حتى تاريخ...">
+        <button class="btn btn-gold btn-sm vault-lock-admin" id="btn-vault-lock">قفل الفترة حتى هذا التاريخ</button>
+        <button class="btn btn-ghost btn-sm vault-lock-admin" id="btn-vault-unlock">فتح القفل (صلاحية استثنائية)</button>
+
+      </div>
     </div>
 
     <div class="grid-cards" id="acc-summary-cards"></div>
