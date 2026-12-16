@@ -2,6 +2,19 @@
 /* المبالغ المُدخلة (القيمة الفعلية بالإيصال / قيمة الدورة بالنظام) شاملة ضريبة القيمة المضافة أصلاً،
    لذلك تُستخرج الضريبة من داخل المبلغ (÷1.15) وليس تُضاف فوقه، اتساقاً مع باقي حسابات النظام */
 function courseInvoiceVat(value){ return vatFromGross(value); }
+/* حالة مطابقة فاتورة الدورة — مصدر واحد للجدول والفلتر والبطاقات والتصدير وشارة الشريط.
+   أركان يحذف كسور الريال قبل الضريبة فلا تتطابق الفاتورة مع قيمة النظام بالهللة أبداً،
+   لذلك: أي فرق حتى ±COURSE_INVOICE_TOLERANCE ريال (بالزيادة أو النقص) يُعدّ مطابقاً
+   ('tolerance')، وما فوقه فرق حقيقي ('diff'). */
+const COURSE_INVOICE_TOLERANCE = 5;
+function courseInvoiceMatch(c){
+  const actual = num(c && c.receiptActualValue);
+  if(!(actual > 0)) return { state:'empty', diff:null };
+  const diff = roundMoney(actual - centerIncome(c));
+  if(Math.abs(diff) < 0.01) return { state:'match', diff:0 };
+  return { state: Math.abs(diff) <= COURSE_INVOICE_TOLERANCE ? 'tolerance' : 'diff', diff };
+}
+function courseInvoiceIsMismatch(c){ return courseInvoiceMatch(c).state === 'diff'; }
 function courseInvoiceClients(){
   // القاعدة الافتراضية: العميل يظهر في هذا الشيت تلقائياً بمجرد حصوله على "رقم دورة" — قبل
   // حتى إدخال رقم الفاتورة — حتى يمكن متابعته من هنا فوراً، ثم تُحدَّث بياناته (رقم الفاتورة،
@@ -30,10 +43,12 @@ function filteredCourseInvoices(){
   if(dto) rows = rows.filter(c=> c.receiptIssueDate && c.receiptIssueDate<=dto);
   if(diffFilterVals.length){
     rows = rows.filter(c=>{
-      const empty = !(num(c.receiptActualValue)>0);
-      const match = num(c.receiptActualValue)>0 && Math.abs(num(c.receiptActualValue) - centerIncome(c)) < 0.01;
-      const diff = num(c.receiptActualValue)>0 && Math.abs(num(c.receiptActualValue) - centerIncome(c)) >= 0.01;
-      return (diffFilterVals.includes('empty') && empty) || (diffFilterVals.includes('match') && match) || (diffFilterVals.includes('diff') && diff);
+      const st = courseInvoiceMatch(c).state;
+      // «مطابقة» تشمل المطابقة التامة والفرق البسيط (±5 ﷼)؛ «فرق بسيط» وحده متاح كخيار مستقل
+      return (diffFilterVals.includes('empty') && st==='empty')
+        || (diffFilterVals.includes('match') && (st==='match' || st==='tolerance'))
+        || (diffFilterVals.includes('tolerance') && st==='tolerance')
+        || (diffFilterVals.includes('diff') && st==='diff');
     });
   }
   rows.sort((a,b)=> (b.receiptIssueDate||b.date||'').localeCompare(a.receiptIssueDate||a.date||''));
@@ -87,16 +102,23 @@ function renderCourseInvoices(){
   const totalActual = withValue.reduce((s,c)=> s+num(c.receiptActualValue), 0);
   const totalVat = withValue.reduce((s,c)=> s+courseInvoiceVat(c.receiptActualValue), 0);
   const totalSystem = withValue.reduce((s,c)=> s+centerIncome(c), 0);
-  const totalDiff = totalActual - totalSystem;
-  const mismatched = withValue.filter(c=> Math.abs(num(c.receiptActualValue) - centerIncome(c)) >= 0.01).length;
+  // الفرق الحقيقي فقط؛ الفروق البسيطة (±5 ﷼) تُعرض منفصلة حتى لا تُضخّم «إجمالي الفرق»
+  let totalDiff = 0, mismatched = 0, roundingCount = 0, roundingTotal = 0;
+  withValue.forEach(c=>{
+    const m = courseInvoiceMatch(c);
+    if(m.state==='diff'){ mismatched++; totalDiff += m.diff; }
+    else if(m.state==='tolerance'){ roundingCount++; roundingTotal += m.diff; }
+  });
+  totalDiff = roundMoney(totalDiff); roundingTotal = roundMoney(roundingTotal);
 
   if($('#ci-cards')) $('#ci-cards').innerHTML = `
     <div class="card"><div class="k">عدد فواتير الدورات (حسب الفلتر الحالي)</div><div class="v">${rows.length}</div></div>
     <div class="card"><div class="k">لم تُدخل قيمتها الفعلية بعد</div><div class="v red">${rows.length - withValue.length}</div></div>
     <div class="card"><div class="k">إجمالي القيمة الفعلية (بالإيصالات)</div><div class="v gold">${fmt(totalActual)}</div></div>
     <div class="card"><div class="k">إجمالي ضريبة القيمة المضافة</div><div class="v teal">${fmt(totalVat)}</div></div>
-    <div class="card"><div class="k">إجمالي الفرق (فعلي − نظام)</div><div class="v ${Math.abs(totalDiff)>=0.01?'red':''}">${fmt(totalDiff)}</div></div>
+    <div class="card"><div class="k">إجمالي الفرق الحقيقي (فعلي − نظام)</div><div class="v ${Math.abs(totalDiff)>=0.01?'red':''}">${fmt(totalDiff)}</div></div>
     <div class="card"><div class="k">عدد الفواتير غير المطابقة</div><div class="v ${mismatched?'red':''}">${mismatched}</div></div>
+    <div class="card" title="فرق حتى ${COURSE_INVOICE_TOLERANCE} ﷼ بالزيادة أو النقص (تقريب أركان للكسور) — يُعدّ مطابقاً"><div class="k">مطابقة بفرق بسيط (±${COURSE_INVOICE_TOLERANCE} ﷼)</div><div class="v teal">${roundingCount}${roundingCount ? ` <span style="font-size:12px;color:var(--text-muted);">(${fmt(roundingTotal)})</span>` : ''}</div></div>
   `;
 
   const ciPageRows = applyGenericPagination('ci', rows, ciPageState, [
@@ -108,9 +130,12 @@ function renderCourseInvoices(){
     const vat = hasValue ? courseInvoiceVat(actual) : 0;
     const sys = centerIncome(c);
     const actualNoVat = hasValue ? (actual - vat) : null;
-    const diff = hasValue ? (actual - sys) : null;
-    const diffLabel = diff===null ? '—' : fmt(diff);
-    const diffColor = diff===null ? '' : (Math.abs(diff)<0.01 ? 'teal' : 'red');
+    const m = courseInvoiceMatch(c);
+    const diffLabel = m.state==='empty' ? '—'
+      : m.state==='tolerance'
+        ? `<span title="فرق بسيط في حدود ${COURSE_INVOICE_TOLERANCE} ﷼ (تقريب أركان للكسور) — الفاتورة مطابقة">${fmt(m.diff)} <span class="cw-badge muted" style="font-size:10.5px;">مطابق</span></span>`
+        : fmt(m.diff);
+    const diffColor = m.state==='empty' ? '' : (m.state==='diff' ? 'red' : 'teal');
     return `
     <tr>
       <td class="sticky-col sticky-col-2" data-label="العميل">${escapeHtml(c.name||'')}${c.cancelled ? ' <span class="cw-badge danger">ملغي</span>' : (c.suspended ? ' <span class="cw-badge muted">موقوف</span>' : '')}</td>
@@ -185,7 +210,8 @@ function courseInvoiceExportRow(c){
     'ضريبة القيمة المضافة (15%)': hasValue ? Math.round(vat*100)/100 : '',
     'قيمة الدورة بالنظام': sys,
     'القيمة بدون الضريبة': hasValue ? Math.round(actualNoVat*100)/100 : '',
-    'الفرق': hasValue ? Math.round((actual-sys)*100)/100 : ''
+    'الفرق': hasValue ? Math.round((actual-sys)*100)/100 : '',
+    'المطابقة': ({ empty:'', match:'مطابقة', tolerance:'مطابقة (فرق بسيط ±'+COURSE_INVOICE_TOLERANCE+')', diff:'غير مطابقة' })[courseInvoiceMatch(c).state]
   };
 }
 $('#btn-export-course-invoices')?.addEventListener('click', ()=>{
