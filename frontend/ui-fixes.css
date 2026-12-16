@@ -431,3 +431,41 @@ nav.tabs .nav-dock { padding-inline-start: 4px !important; gap: 2px; }
   .fab-quickadd { bottom: 72px !important; }
   .toast-stack { bottom: 76px !important; }
 }
+
+/* ── شارات الشريط السفلي: عدد واضح بلون صريح على زاوية الأيقونة ──
+   الوضع «المطوي» القديم (محفوظ لدى بعض الأجهزة) كان يحوّلها لنقطة بلون التحذير، ثم
+   يرجع حجم الخط فيظهر قرص برتقالي كبير والرقم بنفس لونه فلا يُقرأ. */
+nav.tabs button[data-view] .nav-badge,
+nav.tabs.collapsed button[data-view] .nav-badge {
+  position: absolute !important;
+  top: 0 !important;
+  inset-inline-end: -2px !important;
+  display: inline-flex !important;
+  align-items: center; justify-content: center;
+  width: auto !important;
+  min-width: 16px !important;
+  height: 16px !important;
+  padding: 0 4px !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  font-size: 9.5px !important;
+  font-weight: 800 !important;
+  line-height: 1 !important;
+  color: #fff !important;
+  background: var(--brand-primary, #2f6bff) !important;
+  box-shadow: 0 0 0 2px #101b3a !important;
+  direction: ltr; unicode-bidi: isolate; /* «99+» لا «+99» في الصفحة العربية */
+  z-index: 1;
+}
+nav.tabs button[data-view] .nav-badge.is-warn,
+nav.tabs.collapsed button[data-view] .nav-badge.is-warn { background: #e67e22 !important; color: #fff !important; }
+nav.tabs button[data-view] .nav-badge.is-muted,
+nav.tabs.collapsed button[data-view] .nav-badge.is-muted { background: #5b6b8c !important; color: #fff !important; }
+
+/* ── رأس الجداول فوق الأعمدة الثابتة عند التمرير ──
+   design-v35 يعطي كل خلايا الرأس z-index:2 (ويطغى على قاعدة رأس العمود الثابت = 6)،
+   بينما خلايا الاسم/التحديد الثابتة في الصفوف 2–3 → كانت تُرسم فوق الرأس فيظهر
+   اسم عميل مكان «الاسم». الرأس الآن فوق كل الصفوف، ورأس العمود الثابت فوق الجميع. */
+.table-scroll thead th { z-index: 4; }
+.table-scroll thead th.sticky-col { z-index: 6; }
