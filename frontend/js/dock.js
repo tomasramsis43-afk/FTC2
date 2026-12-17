@@ -81,10 +81,13 @@
         b.type = 'button';
         b.className = 'fdock-btn fdock-util';
         var t = src.getAttribute('title') || src.getAttribute('aria-label') || '';
-        b.title = t;
         b.setAttribute('aria-label', t);
         if(src.dataset.view) b.dataset.target = src.dataset.view;
         b.appendChild(iconOf(src));
+        var lbl = document.createElement('span');
+        lbl.className = 'fdock-label';
+        lbl.textContent = t;
+        b.appendChild(lbl);
         b.addEventListener('click', function(){ closePop(); src.click(); });
         inner.appendChild(b);
       });
