@@ -398,3 +398,36 @@ body.dark-theme .login-logo-panel img.trova-mark { content: url('assets/img/trov
 .lfx-orb.o2 { background: rgba(77, 163, 255, .22); }
 
 .pro-hero-value { color: #ffffff; }
+
+/* ───────────────────────────── 7) Floating bottom dock (Trova Hospital shell) ───────────────────────────── */
+.fdock { position: fixed; inset-inline: 0; bottom: 14px; z-index: 900; display: none; justify-content: center; pointer-events: none; }
+.fdock[hidden] { display: none !important; }
+@media (min-width: 901px) { .fdock:not([hidden]) { display: flex; } body.has-fdock { padding-bottom: 96px; } }
+.fdock-inner {
+  pointer-events: auto; display: flex; align-items: center; gap: 4px; padding: 6px; max-width: calc(100vw - 24px);
+  border-radius: var(--dock-radius); background: var(--glass-strong); border: 1px solid var(--glass-line);
+  box-shadow: 0 24px 60px -20px rgba(16, 24, 40, .35), 0 0 0 1px var(--glass-edge);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+}
+.fdock-btn {
+  display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  height: 54px; min-width: 66px; padding: 0 10px; border: 0; border-radius: 14px; background: transparent;
+  color: var(--sidebar-text-muted); font: inherit; cursor: pointer; transition: background .15s, color .15s;
+}
+.fdock-btn svg { width: 20px; height: 20px; flex: none; }
+.fdock-label { font-size: 11.5px; line-height: 1.2; font-weight: 600; white-space: nowrap; }
+.fdock-btn:hover { background: var(--glass-hover); color: var(--text-primary); }
+.fdock-btn[aria-current='page'] { background: var(--sidebar-active-bg); color: var(--sidebar-active-text); }
+.fdock-btn:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 2px; }
+.fdock-slot { position: relative; display: flex; }
+.fdock-pop {
+  position: absolute; bottom: calc(100% + 12px); left: 50%; transform: translateX(-50%); min-width: 220px; padding: 6px;
+  border-radius: 16px; background: var(--glass-strong); border: 1px solid var(--glass-line);
+  box-shadow: 0 24px 60px -20px rgba(16, 24, 40, .35), 0 0 0 1px var(--glass-edge);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+}
+.fdock-pop[hidden] { display: none; }
+.fdock-pop .fdock-pop-item { flex-direction: row; justify-content: flex-start; gap: 10px; width: 100%; height: 40px; min-width: 0; padding: 0 12px; color: var(--text-primary); }
+.fdock-pop .fdock-pop-item .fdock-label { font-size: 13px; font-weight: 500; }
+.fdock-pop .fdock-pop-item[aria-current='page'] { color: var(--sidebar-active-text); }
+@media print { .fdock { display: none !important; } }

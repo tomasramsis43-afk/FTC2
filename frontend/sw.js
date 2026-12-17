@@ -3,8 +3,8 @@
  * Handles caching, offline support, and background synchronization
  */
 
-const CACHE_VERSION = 'ftc-cache-v81';
-const RUNTIME_CACHE = 'ftc-runtime-v80';
+const CACHE_VERSION = 'ftc-cache-v82';
+const RUNTIME_CACHE = 'ftc-runtime-v81';
 // ملحوظة معمارية (تحديث): كانت ملفات JS/CSS/HTML تُستثنى من الكاش الفوري عمداً (راجع الشرح
 // القديم أسفل هذا السطر) لضمان وصول التحديثات فوراً. لكن هذا كان يفرض round-trip كامل للسيرفر
 // لكل ملف (22+ ملف JS) في كل فتحة للبرنامج حتى لو لم يتغيّر أي شيء فعلياً — بطيء خصوصاً على
@@ -28,6 +28,7 @@ const STATIC_ASSETS = [
   '/assets/img/trova-mark-dark.svg',
   '/assets/img/trova-mark-light.svg',
   '/js/login-fx.js',
+  '/js/dock.js',
   '/js/ui-enhance.js',
   '/js/i18n-en.js',
   '/js/i18n-dom.js',
