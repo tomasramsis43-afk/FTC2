@@ -161,7 +161,7 @@ export const HERO = [
   { id: 'erp', img: 'assets/hero/erp.webp', c1: '#7480D2', c2: '#AEB5EF',
     en: { h: 'Run the whole company', s: 'Sales, stock, treasury, accounting and HR in one system.' },
     ar: { h: 'شغّل شركتك كلها', s: 'المبيعات والمخزون والخزينة والحسابات والموارد البشرية في نظام واحد.' } },
-  { id: 'water', img: 'assets/hero/water.webp', c1: '#62B0C8', c2: '#A9DCEA',
+  { id: 'water', img: 'assets/hero/water.webp', base: 'assets/hero/water-glass.webp', ring: 'assets/hero/water-ring.webp', c1: '#62B0C8', c2: '#A9DCEA',
     en: { h: 'Every contract, every cartridge', s: 'Installments, technician visits and filter changes, handled.' },
     ar: { h: 'كل عقد وكل شمعة', s: 'الأقساط وزيارات الفنيين وتغيير الفلاتر، كله متنظّم.' } },
   { id: 'hospital', img: 'assets/hero/hospital.webp', c1: '#8AB2E6', c2: '#E6F2FB',

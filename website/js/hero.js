@@ -34,7 +34,7 @@ export function initHero(doc, win, { reduced }) {
           <a class="btn ghost" href="${it.p.slug}" data-go></a>
         </div>
       </div>
-      <div class="hs-art" aria-hidden="true"><div class="hs-obj"><img src="${it.img}" alt="" width="1400" height="1400" decoding="async"${i === 0 ? ' fetchpriority="high"' : ' loading="lazy"'}></div></div>
+      <div class="hs-art" aria-hidden="true"><div class="hs-obj"><img src="${it.base || it.img}" alt="" width="1400" height="1400" decoding="async"${i === 0 ? ' fetchpriority="high"' : ' loading="lazy"'}></div>${it.ring ? `<img class="hs-ring" src="${it.ring}" alt="" width="1100" height="1100" decoding="async" loading="lazy">` : ''}</div>
     </article>`).join('');
   segsEl.innerHTML = items.map((_, i) => `<button class="seg" type="button" data-seg="${i}"><i></i></button>`).join('');
   const slides = [...slidesEl.querySelectorAll('.hs')];
@@ -90,6 +90,13 @@ export function initHero(doc, win, { reduced }) {
       el.style.visibility = vis > 0.01 ? 'visible' : 'hidden';
       el.style.pointerEvents = ad < 0.5 ? 'auto' : 'none';
       el.querySelector('.hs-art').style.transform = `translate3d(${-d * 16 * sgn}vw,${ad * 3}vh,0) rotate(${-d * 7 * sgn}deg) scale(${1 - ad * 0.18})`;
+      const ring = el.querySelector('.hs-ring');
+      if (ring) {
+        // the water flies up from the end of the page, spinning, and settles around the glass
+        const q = clamp(1 - ad * 1.15, 0, 1), k = 1 - q * q * (3 - 2 * q);
+        ring.style.opacity = Math.min(1, q * 2.2);
+        ring.style.transform = `translate3d(${k * 18 * sgn}vw,${k * 120}vh,0) rotate(${(-d * 70 + k * -260) * sgn}deg) scale(${1.1 + k * 0.9})`;
+      }
       el.querySelector('.hs-txt').style.transform = `translate3d(${-d * 5 * sgn}vw,0,0)`;
       el.querySelectorAll('.hs-h span').forEach((w, j) => {
         const dd = d + (d > 0 ? j * 0.05 : -j * 0.05);
