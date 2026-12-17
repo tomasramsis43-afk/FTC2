@@ -158,19 +158,19 @@ export const PRODUCTS = [
 // Home-page hero: one full-screen slide per product, in this order. The page colour blends between the
 // slides as the visitor scrolls. c1/c2 are matched to the background of each generated product render.
 export const HERO = [
-  { id: 'erp', img: 'assets/hero/erp.webp', c1: '#7480D2', c2: '#AEB5EF',
+  { id: 'erp', img: 'assets/hero/erp.webp', ring: 'assets/hero/erp-ring.webp', rs: 0.92, c1: '#7480D2', c2: '#AEB5EF',
     en: { h: 'Run the whole company', s: 'Sales, stock, treasury, accounting and HR in one system.' },
     ar: { h: 'شغّل شركتك كلها', s: 'المبيعات والمخزون والخزينة والحسابات والموارد البشرية في نظام واحد.' } },
   { id: 'water', img: 'assets/hero/water.webp', base: 'assets/hero/water-glass.webp', ring: 'assets/hero/water-ring.webp', c1: '#62B0C8', c2: '#A9DCEA',
     en: { h: 'Every contract, every cartridge', s: 'Installments, technician visits and filter changes, handled.' },
     ar: { h: 'كل عقد وكل شمعة', s: 'الأقساط وزيارات الفنيين وتغيير الفلاتر، كله متنظّم.' } },
-  { id: 'hospital', img: 'assets/hero/hospital.webp', c1: '#8AB2E6', c2: '#E6F2FB',
+  { id: 'hospital', img: 'assets/hero/hospital.webp', ring: 'assets/hero/hospital-ring.webp', rs: 0.98, c1: '#8AB2E6', c2: '#E6F2FB',
     en: { h: 'Care without the paperwork', s: 'Patients, clinics, pharmacy and billing in one place.' },
     ar: { h: 'رعاية من غير ورق', s: 'المرضى والعيادات والصيدلية والفواتير في مكان واحد.' } },
-  { id: 'nabd', img: 'assets/hero/nabd.webp', c1: '#E5A07C', c2: '#F7CDB0',
+  { id: 'nabd', img: 'assets/hero/nabd.webp', ring: 'assets/hero/nabd-ring.webp', rs: 0.9, c1: '#E5A07C', c2: '#F7CDB0',
     en: { h: 'Fill every class', s: 'Clients, courses, payments and attendance, together.' },
     ar: { h: 'املا كل دورة', s: 'العملاء والدورات والمدفوعات والحضور مع بعض.' } },
-  { id: 'iptv', img: 'assets/hero/iptv.webp', c1: '#1F1745', c2: '#4B3095',
+  { id: 'iptv', img: 'assets/hero/iptv.webp', ring: 'assets/hero/iptv-ring.webp', rs: 0.82, c1: '#1F1745', c2: '#4B3095',
     en: { h: 'Every channel, one app', s: 'Live TV and on-demand for the whole family.' },
     ar: { h: 'كل القنوات في تطبيق واحد', s: 'بث مباشر وحسب الطلب لكل العيلة.' } },
 ];
