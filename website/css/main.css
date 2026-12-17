@@ -373,13 +373,6 @@ body{background-color:var(--flow,var(--bg))}
 .hero-ctl{padding-inline-end:calc(clamp(18px,4vw,48px) + 82px)}
 @media(max-width:700px){.hero-ctl{padding-inline-end:calc(18px + 74px)}.hero-ctl .segs{min-width:0}}
 
-/* product ribbons */
-.stage .obj .fx{position:absolute;left:50%;top:50%;width:260%;height:260%;translate:-50% -50%;overflow:visible;pointer-events:none;z-index:2}
-.stage .obj .fx-head{filter:drop-shadow(0 0 10px rgba(255,255,255,.9))}
-.product[data-product=iptv] .stage .obj .fx{filter:drop-shadow(0 0 14px rgba(176,123,255,.8))}
-.product[data-product=water] .stage .obj .fx{filter:drop-shadow(0 4px 10px rgba(46,156,203,.35))}
-@media(max-width:900px){.stage .obj .fx{width:200%;height:200%}}
-
 /* stats rings */
 .stat{position:relative}
 .stat .ring{position:absolute;inset-block-start:-6px;inset-inline-end:0;width:clamp(40px,4.2vw,60px);height:auto;opacity:.95}
