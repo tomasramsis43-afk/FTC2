@@ -182,8 +182,19 @@ test('home page links every product to its own page', async () => {
 test('IPTV offers a free APK download on the home page and its own page', async () => {
   for (const path of ['/', '/iptv']) {
     const { page, close } = await openPage({ path: path.slice(1) });
-    const href = await page.locator('a.dl').first().getAttribute('href');
-    assert.match(href, /trova-iptv\/releases\/latest\/download\/.+\.apk$/);
-    await close();
+    try {
+      const href = await page.locator('a.dl[href$=".apk"]').first().getAttribute('href');
+      assert.match(href, /trova-iptv\/releases\/latest\/download\/.+\.apk$/);
+    } finally { await close(); }
+  }
+});
+
+test('ERP offers a free-trial signup link on the home page and its own page', async () => {
+  for (const path of ['/', '/erp']) {
+    const { page, close } = await openPage({ path: path.slice(1) });
+    try {
+      const href = await page.locator('a.dl[href$="/signup"]').first().getAttribute('href');
+      assert.match(href, /^https:\/\/.+\/signup$/);
+    } finally { await close(); }
   }
 });

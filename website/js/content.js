@@ -11,7 +11,7 @@ export const UI = {
     heroTitleA: 'Software that', heroTitleB: 'runs your organization', heroTitleC: 'from day one',
     heroLead: 'Hospitals, training centers, multi-branch companies and entertainment screens, anywhere in the world — each gets a system built for it, on web, mobile, desktop and TV.',
     ctaExplore: 'Explore products', ctaTalk: 'Talk to us', scrollHint: 'Scroll to products', prevProduct: 'Previous product', nextProduct: 'Next product',
-    productsH: 'Pick the world that fits you', discover: 'Discover', demoFor: 'Request a demo', dlFree: 'Free download (APK)', dlNote: 'Free for everyone · Android 5+ · allow install from this source when asked',
+    productsH: 'Pick the world that fits you', discover: 'Discover', demoFor: 'Request a demo', trialFree: 'Start free (14 days)', dlFree: 'Free download (APK)', dlNote: 'Free for everyone · Android 5+ · allow install from this source when asked',
     whyH: 'Why Trova org?',
     reelKicker: 'See it in action', reelH: 'Built for the people who run the place.', reelLead: 'Teams plan, decide and move faster when every number is in one place.', pause: 'Pause video', play: 'Play video',
     peopleKicker: 'In real life', peopleH: 'Real teams. Real work.', peopleLead: 'Doctors, trainers, finance teams and families use Trova every day. Hover or tap a story.', open: 'See product',
@@ -34,7 +34,7 @@ export const UI = {
     heroTitleA: 'برمجيات', heroTitleB: 'تشغّل مؤسستك', heroTitleC: 'من أول يوم',
     heroLead: 'مستشفيات، مراكز تدريب، شركات بفروع، وشاشات ترفيه: لكل واحد منهم نظام متصمم له، شغال على الويب والموبايل وسطح المكتب والتلفزيون.',
     ctaExplore: 'اكتشف المنتجات', ctaTalk: 'كلّمنا', scrollHint: 'انزل للمنتجات', prevProduct: 'المنتج السابق', nextProduct: 'المنتج التالي',
-    productsH: 'اختار العالم اللي يناسبك', discover: 'اكتشف', demoFor: 'اطلب عرض', dlFree: 'تحميل مجاني (APK)', dlNote: 'مجاني للجميع · أندرويد · اسمح بالتثبيت من هذا المصدر لما يسألك',
+    productsH: 'اختار العالم اللي يناسبك', discover: 'اكتشف', demoFor: 'اطلب عرض', trialFree: 'ابدأ مجاناً (١٤ يوم)', dlFree: 'تحميل مجاني (APK)', dlNote: 'مجاني للجميع · أندرويد · اسمح بالتثبيت من هذا المصدر لما يسألك',
     whyH: 'ليه Trova org؟',
     reelKicker: 'شوفه وهو شغال', reelH: 'متصمم للناس اللي بتدير المكان.', reelLead: 'الفرق بتخطط وتقرر وتتحرك أسرع لما كل الأرقام تبقى في مكان واحد.', pause: 'إيقاف الفيديو', play: 'تشغيل الفيديو',
     peopleKicker: 'في الواقع', peopleH: 'فرق حقيقية. شغل حقيقي.', peopleLead: 'أطباء ومدربين وفرق حسابات وعائلات بيستخدموا Trova كل يوم. مرّر أو اضغط على أي قصة.', open: 'شوف المنتج',
@@ -94,7 +94,7 @@ export const PRODUCTS = [
     },
   },
   {
-    id: 'erp', slug: 'erp', stage: 'assets/stage/erp.webp', photo: 'assets/people/erp.webp', alt: { en: 'A team reviewing numbers together on laptops', ar: 'فريق بيراجع الأرقام سوا على اللابتوب' }, device: 'phone',
+    id: 'erp', slug: 'erp', trial: 'https://erp-web-r2xv.onrender.com/signup', stage: 'assets/stage/erp.webp', photo: 'assets/people/erp.webp', alt: { en: 'A team reviewing numbers together on laptops', ar: 'فريق بيراجع الأرقام سوا على اللابتوب' }, device: 'phone',
     color: { primary: '#7F8CE8', secondary: '#F5B69E', ink: '#3B3A98' },
     en: {
       live: 'Live · stock across every branch',
