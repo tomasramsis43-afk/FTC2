@@ -34,7 +34,7 @@ export function initHero(doc, win, { reduced }) {
           <a class="btn ghost" href="${it.p.slug}" data-go></a>
         </div>
       </div>
-      <div class="hs-art" aria-hidden="true"><div class="hs-obj"><img src="${it.base || it.img}" alt="" width="1400" height="1400" decoding="async"${i === 0 ? ' fetchpriority="high"' : ' loading="lazy"'}></div>${it.ring ? `<img class="hs-ring" src="${it.ring}" alt="" width="1100" height="1100" decoding="async" loading="lazy">` : ''}</div>
+      <div class="hs-art" aria-hidden="true"><div class="hs-obj"><img src="${it.img}" alt="" width="1400" height="1400" decoding="async"${i === 0 ? ' fetchpriority="high"' : ' loading="lazy"'}></div></div>
     </article>`).join('');
   segsEl.innerHTML = items.map((_, i) => `<button class="seg" type="button" data-seg="${i}"><i></i></button>`).join('');
   const slides = [...slidesEl.querySelectorAll('.hs')];
@@ -90,7 +90,6 @@ export function initHero(doc, win, { reduced }) {
       el.style.visibility = vis > 0.01 ? 'visible' : 'hidden';
       el.style.pointerEvents = ad < 0.5 ? 'auto' : 'none';
       el.querySelector('.hs-art').style.transform = `translate3d(${-d * 16 * sgn}vw,${ad * 3}vh,0) rotate(${-d * 7 * sgn}deg) scale(${1 - ad * 0.18})`;
-      el.dataset.vis = vis;
       el.querySelector('.hs-txt').style.transform = `translate3d(${-d * 5 * sgn}vw,0,0)`;
       el.querySelectorAll('.hs-h span').forEach((w, j) => {
         const dd = d + (d > 0 ? j * 0.05 : -j * 0.05);
@@ -103,34 +102,6 @@ export function initHero(doc, win, { reduced }) {
     root.classList.toggle('moved', cur > 0.15);
     if (cur !== target && visible) win.requestAnimationFrame(frame); else running = false;
   }
-
-
-  // Ambient motion that needs no scrolling: the ring flies in and settles when a slide appears, then keeps
-  // turning slowly, and the object itself floats gently.
-  const rings = slides.map((el) => el.querySelector('.hs-ring'));
-  const objs = slides.map((el) => el.querySelector('.hs-obj'));
-  const state = slides.map(() => ({ on: false, t0: 0 }));
-  const ease = (x) => 1 - (1 - x) ** 3;
-  function ambient(now) {
-    if (visible) {
-      const sgn = doc.documentElement.dir === 'rtl' ? -1 : 1;
-      slides.forEach((el, k) => {
-        const vis = Number(el.dataset.vis || 0), st = state[k];
-        if (vis > 0.55 && !st.on) { st.on = true; st.t0 = now; }
-        if (vis < 0.04) st.on = false;
-        const ring = rings[k];
-        if (ring) {
-          const q = reduced ? 1 : st.on ? ease(clamp((now - st.t0) / 2000, 0, 1)) : 0, m = 1 - q;
-          const spin = reduced ? 0 : now * 0.008 * sgn;
-          ring.style.opacity = vis * Math.min(1, q * 3);
-          ring.style.transform = `translate3d(${m * 18 * sgn}vw,${m * 120}vh,0) rotate(${spin - m * 260 * sgn}deg) scale(${(items[k].rs || 1.1) + m * 0.9 + Math.sin(now / 1900 + k) * 0.015})`;
-        }
-        if (!reduced && objs[k]) objs[k].style.transform = `translate3d(0,${Math.sin(now / 1500 + k * 1.7) * 9}px,0) rotate(${Math.sin(now / 2600 + k) * 1.2}deg)`;
-      });
-    }
-    win.requestAnimationFrame(ambient);
-  }
-  win.requestAnimationFrame(ambient);
 
   // arrows, keys, swipe
   root.querySelector('.hs-prev').addEventListener('click', () => go(Math.round(cur) - 1));
