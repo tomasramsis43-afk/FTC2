@@ -1,7 +1,6 @@
 import { UI } from './content.js';
 
 const setFinal = (doc) => {
-  doc.querySelectorAll('[data-count]').forEach((el) => { el.textContent = el.dataset.count + (el.dataset.suffix || ''); });
   doc.querySelectorAll('.reveal').forEach((el) => { el.style.opacity = '1'; });
 };
 
@@ -71,17 +70,6 @@ export function initMotion(doc, win, { reduced }) {
     start: 'top 90%',
     once: true,
     onEnter: (els) => gsap.fromTo(els, { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.9, ease: 'power3.out', stagger: 0.08, overwrite: true }),
-  });
-
-  // عدّادات
-  doc.querySelectorAll('[data-count]').forEach((el) => {
-    const end = Number(el.dataset.count), suf = el.dataset.suffix || '';
-    el.textContent = '0' + suf;
-    const o = { v: 0 };
-    win.ScrollTrigger.create({
-      trigger: el, start: 'top 90%', once: true,
-      onEnter: () => gsap.to(o, { v: end, duration: 1.8, ease: 'power2.out', onUpdate: () => { el.textContent = Math.round(o.v) + suf; } }),
-    });
   });
 
   // parallax خفيف لنص الهيرو

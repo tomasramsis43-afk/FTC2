@@ -6,6 +6,7 @@ import { initMotion } from './motion.js';
 import { initHero } from './hero.js';
 import { initFlow } from './flow.js';
 import { initFx } from './fx.js';
+import { initScenes } from './scenes.js';
 
 const doc = document, win = window;
 const reduced = win.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -28,6 +29,7 @@ renderStructure(doc);
 const hero = initHero(doc, win, { reduced });
 const flow = initFlow(doc, win, { reduced });
 initFx(doc, win, { reduced });
+initScenes(doc, win, { reduced });
 setLang(lang);
 initContact(doc, win, CONFIG, () => lang);
 doc.getElementById('lang').addEventListener('click', () => setLang(lang === 'en' ? 'ar' : 'en'));
