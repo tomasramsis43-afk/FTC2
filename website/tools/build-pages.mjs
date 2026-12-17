@@ -17,7 +17,6 @@ const cut = (from, to) => { const a = index.indexOf(from); const b = index.index
 
 const T = (p) => `data-t="${p}">${esc(lookup(p, 'en'))}`;
 const I = (k) => `data-i18n="${k}">${esc(UI.en[k])}`;
-const vars = (p) => `--p:${p.color.primary};--s:${p.color.secondary};--pi:${p.color.ink}`;
 const CHECK = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10.5l3.2 3L15 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 // Shared parts, taken from the home page so they never drift apart.
@@ -54,7 +53,7 @@ ${head.replace(/<title>.*<\/title>/, `<title>${esc(p.en.name)} — ${esc(p.en.ta
     .replace(/<meta name="claude:search" content="[^"]*">\n/, '')
     .replace('<meta name="theme-color" content="#8DB9F0">', `<meta name="theme-color" content="${p.color.primary}">`)}
 </head>
-<body class="ppage" data-product="${p.id}" style="${vars(p)}">
+<body class="ppage" data-product="${p.id}" data-pid="${p.id}">
 <div class="progress" aria-hidden="true"></div>
 
 ${nav}
@@ -115,7 +114,7 @@ ${nav}
     <div class="wrap">
       <h2 id="others-h" class="reveal" ${I('otherH')}</h2>
       <div class="cards others">${others.map((x) => `
-        <div class="product-card reveal" style="${vars(x)}">
+        <div class="product-card reveal" data-pid="${x.id}">
           <a href="${x.slug}">
             <span class="shine"></span>
             <span class="ic">${iconSVG(x.id)}</span>

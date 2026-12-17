@@ -3,7 +3,6 @@ import { UI, PRODUCTS, STATS, WHY, MARQUEE, STEPS, FAQ, HERO } from './content.j
 import { DETAILS } from './details.js';
 
 const obj = (id) => HERO.find((h) => h.id === id);
-const vars = (p) => `--p:${p.color.primary};--s:${p.color.secondary};--pi:${p.color.ink}`;
 
 // Resolve a data-t path like "p.erp.features.2" or "w.1.0" to text for a language.
 export function lookup(path, lang) {
@@ -44,10 +43,10 @@ function overview(p) {
 // Builds the structure once; all text is filled by applyLang so switching language never rebuilds the page.
 export function renderStructure(doc) {
   doc.getElementById('cards').innerHTML = PRODUCTS.map((p) => `
-    <div class="product-card reveal" style="${vars(p)}">
+    <div class="product-card reveal" data-pid="${p.id}">
       <a href="${p.slug}">
         <span class="shine"></span>
-        <span class="pc-obj" style="--c1:${obj(p.id).c1}"><img src="${obj(p.id).img}" alt="" loading="lazy" decoding="async"></span>
+        <span class="pc-obj"><img src="${obj(p.id).img}" alt="" loading="lazy" decoding="async"></span>
         <span class="ic">${iconSVG(p.id)}</span>
         <small data-t="p.${p.id}.kicker"></small>
         <h3><bdi data-t="p.${p.id}.name"></bdi></h3>
@@ -57,7 +56,7 @@ export function renderStructure(doc) {
     </div>`).join('');
 
   doc.getElementById('product-sections').innerHTML = PRODUCTS.map((p) => `
-    <section class="product" id="${p.id}" data-product="${p.id}" style="${vars(p)}" aria-labelledby="h-${p.id}">
+    <section class="product" id="${p.id}" data-product="${p.id}" data-pid="${p.id}" aria-labelledby="h-${p.id}">
       <div class="wrap">
         <div class="txt">
           <span class="tag reveal" data-t="p.${p.id}.kicker"></span>
@@ -70,7 +69,7 @@ export function renderStructure(doc) {
           <div class="frame"><img src="${p.stage}" alt="" loading="lazy" decoding="async"></div>
           <span class="live"><i aria-hidden="true"></i><span data-t="p.${p.id}.live"></span></span>
           <div class="shot" data-shot="${p.id}"></div>
-          <span class="obj" style="--c1:${obj(p.id).c1}" aria-hidden="true"><img src="${obj(p.id).img}" alt="" loading="lazy" decoding="async"></span>
+          <span class="obj" aria-hidden="true"><img src="${obj(p.id).img}" alt="" loading="lazy" decoding="async"></span>
         </div>
       </div>
       <div class="wrap"><ul class="bento">${p.en.features.map((_, i) => `<li class="reveal"><span class="n">${CHECK}</span><span data-t="p.${p.id}.features.${i}"></span></li>`).join('')}</ul></div>
@@ -81,10 +80,10 @@ export function renderStructure(doc) {
     <div class="stat reveal"><b><span data-count="${s.value}" data-suffix="${s.suffix}">${s.value}${s.suffix}</span></b><span data-t="s.${i}"></span></div>`).join('');
 
   doc.getElementById('why-list').innerHTML = WHY.map((_, i) => `
-    <article class="reveal"><i style="--a:${i * 90}deg"></i><h3 data-t="w.${i}.0"></h3><p data-t="w.${i}.1"></p></article>`).join('');
+    <article class="reveal"><i></i><h3 data-t="w.${i}.0"></h3><p data-t="w.${i}.1"></p></article>`).join('');
 
   doc.getElementById('gallery').innerHTML = PRODUCTS.map((p, i) => `
-    <a class="panel${i === 0 ? ' on' : ''}" href="${p.slug}" style="${vars(p)}">
+    <a class="panel${i === 0 ? ' on' : ''}" href="${p.slug}" data-pid="${p.id}">
       <img src="${p.photo}" alt="" data-alt="${p.id}" loading="lazy" decoding="async">${p.video ? `<video src="${p.video}" poster="${p.photo}" muted loop playsinline preload="none" aria-hidden="true"></video>` : ''}
       <span class="cap"><small data-t="p.${p.id}.kicker"></small><b><bdi data-t="p.${p.id}.name"></bdi></b><em data-t="p.${p.id}.tagline"></em><span class="more"><span data-i18n="open"></span> <span class="arr" aria-hidden="true">→</span></span></span>
     </a>`).join('');
