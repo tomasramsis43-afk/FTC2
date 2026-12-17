@@ -16,36 +16,44 @@ test('English is the default, LTR, with the five Trova products', async () => {
   } finally { await close(); }
 });
 
-test('hero: five product slides whose colour blends as you scroll, in both languages', async () => {
+test('hero: five product slides, in both languages', async () => {
   const { page, errors, close } = await openPage();
   try {
     assert.equal(await page.locator('#hero-slides .hs').count(), 5);
     assert.equal((await page.locator('#hero-slides .hs-h').first().textContent()).replace(/\s+/g, ' ').trim(), 'Run the whole company');
-    const colour = () => page.$eval('.hero-pin', (e) => e.style.getPropertyValue('--c1'));
-    const first = await colour();
-    const travel = await page.evaluate(() => document.getElementById('hero').offsetHeight - innerHeight);
-    await page.evaluate((y) => scrollTo(0, y), travel / 8);          // half way between slide 1 and 2
-    await page.waitForTimeout(1500);
-    const mid = await colour();
-    await page.evaluate((y) => scrollTo(0, y), travel / 4);          // exactly slide 2 (Trova Water)
-    await page.waitForTimeout(1500);
-    const second = await colour();
-    assert.notEqual(first, mid); assert.notEqual(mid, second);
-    assert.equal(await page.$eval('.hs[data-i="1"]', (e) => getComputedStyle(e).visibility), 'visible');
-    assert.equal(await page.$eval('.hs[data-i="0"]', (e) => getComputedStyle(e).visibility), 'hidden');
+    assert.equal(await page.$eval('#hero', (e) => e.offsetHeight <= innerHeight + 2), true, 'the hero is one screen tall, not a scroll scene');
     await page.click('#lang');
     assert.ok((await page.textContent('.hs[data-i="1"] .hs-sub')).includes('الأقساط'));
     assert.deepEqual(errors, []);
   } finally { await close(); }
 });
 
-test('hero: the next arrow moves to the next product', async () => {
+test('hero: slides change by themselves and the colour blends', async () => {
+  const { page, errors, close } = await openPage();
+  try {
+    const colour = () => page.$eval('.hero-pin', (e) => e.style.getPropertyValue('--c1'));
+    const first = await colour();
+    await page.waitForTimeout(7600);                                  // the timer fires at 6.5s, the blend settles after
+    assert.notEqual(await colour(), first);
+    assert.equal(await page.$eval('.hs[data-i="1"]', (e) => getComputedStyle(e).visibility), 'visible');
+    assert.equal(await page.$eval('.hs[data-i="0"]', (e) => getComputedStyle(e).visibility), 'hidden');
+    assert.equal(await page.getAttribute('.seg:nth-child(2)', 'aria-current'), '');
+    assert.equal(await page.$eval('.hs-obj', (e) => getComputedStyle(e).animationName), 'hsfloat', 'the object floats with a CSS animation');
+    assert.deepEqual(errors, []);
+  } finally { await close(); }
+});
+
+test('hero: the arrows move between products and wrap around', async () => {
   const { page, close } = await openPage();
   try {
     await page.click('.hs-next');
     await page.waitForTimeout(2200);
     assert.equal(await page.$eval('.hs[data-i="1"]', (e) => getComputedStyle(e).visibility), 'visible');
-    assert.equal(await page.getAttribute('.seg:nth-child(2)', 'aria-current'), '');
+    await page.click('.hs-prev');
+    await page.click('.hs-prev');
+    await page.waitForTimeout(2200);
+    assert.equal(await page.$eval('.hs[data-i="4"]', (e) => getComputedStyle(e).visibility), 'visible');
+    assert.equal(await page.getAttribute('.seg:nth-child(5)', 'aria-current'), '');
   } finally { await close(); }
 });
 

@@ -54,25 +54,34 @@ export function initHero(doc, win, { reduced }) {
     });
   };
 
-  // scroll position -> slide position (0 .. N-1)
-  const travel = () => Math.max(1, root.offsetHeight - win.innerHeight);
-  const fromScroll = () => clamp((-root.getBoundingClientRect().top / travel()) * (N - 1), 0, N - 1);
-  const go = (i) => {
-    i = clamp(i, 0, N - 1);
-    const top = root.getBoundingClientRect().top + win.scrollY;
-    win.scrollTo({ top: top + (i / (N - 1)) * travel(), behavior: reduced ? 'auto' : 'smooth' });
-  };
-  let target = fromScroll(), cur = target, running = false, visible = true;
+  // The slide position is a free-running number: it moves by itself (setInterval), or when the visitor uses the
+  // arrows, dots, keys or a swipe. It wraps around, so the last product glides into the first.
+  const INTERVAL = 6500;
+  const mod = (v) => ((v % N) + N) % N;
+  const wrap = (v) => mod(v + N / 2) - N / 2; // signed distance, -N/2 .. N/2
+  let target = 0, cur = 0, running = false, visible = true, paused = false, timer = 0;
   const wake = () => { if (!running && visible) { running = true; win.requestAnimationFrame(frame); } };
-  win.addEventListener('scroll', () => { target = fromScroll(); wake(); }, { passive: true });
-  win.addEventListener('resize', () => { target = fromScroll(); wake(); });
-  new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible) wake(); }, { rootMargin: '10% 0px' }).observe(root);
+  const restart = () => {
+    win.clearInterval(timer);
+    segsEl.style.setProperty('--tick', INTERVAL + 'ms');
+    root.classList.remove('ticking'); void root.offsetWidth;
+    if (reduced) return;
+    root.classList.add('ticking');
+    timer = win.setInterval(() => { if (!paused && visible && !doc.hidden) { target = Math.round(target) + 1; wake(); restart(); } }, INTERVAL);
+  };
+  const go = (i) => { target = Math.round(cur) + wrap(i - Math.round(cur)); wake(); restart(); };
+  const step = (n) => { target = Math.round(target) + n; wake(); restart(); };
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible) { wake(); restart(); } }, { rootMargin: '0px' }).observe(root);
+  pin.addEventListener('pointerenter', () => { paused = true; root.classList.add('hold'); });
+  pin.addEventListener('pointerleave', () => { paused = false; root.classList.remove('hold'); restart(); });
+  pin.addEventListener('focusin', () => { paused = true; root.classList.add('hold'); });
+  pin.addEventListener('focusout', () => { paused = false; root.classList.remove('hold'); });
 
   function frame() {
     cur += (target - cur) * (reduced ? 1 : 0.09);
     if (Math.abs(target - cur) < 0.0005) cur = target;
-    const i = Math.min(N - 2, Math.floor(cur)), f = cur - i, e = f * f * (3 - 2 * f);
-    const A = items[i], B = items[i + 1] || A;
+    const pos = mod(cur), i = Math.floor(pos), f = pos - i, e = f * f * (3 - 2 * f);
+    const A = items[i], B = items[(i + 1) % N];
     const c1 = mix(A.a, B.a, e), c2 = mix(A.b, B.b, e);
     const dark = lum(c1) < 0.18;
     const fg = dark ? [250, 249, 255] : [20, 20, 58];
@@ -85,7 +94,7 @@ export function initHero(doc, win, { reduced }) {
 
     const sgn = doc.documentElement.dir === 'rtl' ? -1 : 1;
     slides.forEach((el, k) => {
-      const d = cur - k, ad = Math.abs(d), vis = Math.max(0, 1 - ad * 1.7);
+      const d = wrap(cur - k), ad = Math.abs(d), vis = Math.max(0, 1 - ad * 1.7);
       el.style.opacity = vis;
       el.style.visibility = vis > 0.01 ? 'visible' : 'hidden';
       el.style.pointerEvents = ad < 0.5 ? 'auto' : 'none';
@@ -97,15 +106,13 @@ export function initHero(doc, win, { reduced }) {
         w.style.opacity = Math.max(0, 1 - Math.abs(dd) * 1.9);
       });
     });
-    fills.forEach((el, k) => { el.style.width = `${clamp(cur - k + 1, 0, 1) * 100}%`; });
-    segBtns.forEach((b, k) => b.toggleAttribute('aria-current', k === Math.round(cur)));
-    root.classList.toggle('moved', cur > 0.15);
+    segBtns.forEach((b, k) => b.toggleAttribute('aria-current', k === mod(Math.round(cur))));
     if (cur !== target && visible) win.requestAnimationFrame(frame); else running = false;
   }
 
   // arrows, keys, swipe
-  root.querySelector('.hs-prev').addEventListener('click', () => go(Math.round(cur) - 1));
-  root.querySelector('.hs-next').addEventListener('click', () => go(Math.round(cur) + 1));
+  root.querySelector('.hs-prev').addEventListener('click', () => step(-1));
+  root.querySelector('.hs-next').addEventListener('click', () => step(1));
   segsEl.addEventListener('click', (e) => { const b = e.target.closest('[data-seg]'); if (b) go(Number(b.dataset.seg)); });
   doc.addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
@@ -113,14 +120,14 @@ export function initHero(doc, win, { reduced }) {
     const r = root.getBoundingClientRect();
     if (r.top > 0 || r.bottom < win.innerHeight * 0.5) return;
     const flip = doc.documentElement.dir === 'rtl' ? -1 : 1;
-    go(Math.round(cur) + (e.key === 'ArrowRight' ? flip : -flip));
+    step(e.key === 'ArrowRight' ? flip : -flip);
   });
   let sx = null, sy = null;
   pin.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
   pin.addEventListener('touchend', (e) => {
     if (sx == null) return;
     const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) go(Math.round(cur) + (dx < 0 ? 1 : -1));
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1);
     sx = sy = null;
   }, { passive: true });
 
@@ -132,7 +139,7 @@ export function initHero(doc, win, { reduced }) {
     if (reduced) return;
     e.preventDefault();
     const r = a.getBoundingClientRect();
-    const it = items[Math.round(cur)];
+    const it = items[mod(Math.round(cur))];
     wipe = doc.createElement('div');
     wipe.className = 'hero-wipe';
     wipe.style.cssText = `--wx:${r.left + r.width / 2}px;--wy:${r.top + r.height / 2}px;background:${it.c1}`;
@@ -145,5 +152,6 @@ export function initHero(doc, win, { reduced }) {
 
   setLang(lang);
   frame();
+  restart();
   return { setLang };
 }
