@@ -176,7 +176,7 @@ html[lang="en"] .table-wrap:has(> table > tbody:empty)::after { content: "No dat
   padding: 7px 14px; border-radius: 8px; cursor: pointer;
 }
 .ux-settings-tabs button:hover { background: var(--surface-alt); color: var(--text); }
-.ux-settings-tabs button.active { background: var(--brand-primary, #2f6bff); color: #fff; }
+.ux-settings-tabs button.active { background: var(--brand-primary, #0a63d1); color: #fff; }
 @media (max-width: 1050px) { .ux-settings-tabs { top: 8px; } }
 
 /* ── شريط الانتقال السريع للصفحات الطويلة (ui-enhance.js) ── */
@@ -190,7 +190,7 @@ html[lang="en"] .table-wrap:has(> table > tbody:empty)::after { content: "No dat
   flex: none; border: 1px solid transparent; background: var(--surface-alt); color: var(--text-secondary);
   font: inherit; font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 999px; cursor: pointer; white-space: nowrap;
 }
-.ux-jump button:hover { border-color: var(--brand-primary, #2f6bff); color: var(--text); }
+.ux-jump button:hover { border-color: var(--brand-primary, #0a63d1); color: var(--text); }
 @media (max-width: 1050px) { .ux-jump { top: 8px; } }
 
 /* ===== English (LTR) layout ===== */
@@ -453,7 +453,7 @@ nav.tabs.collapsed button[data-view] .nav-badge {
   font-weight: 800 !important;
   line-height: 1 !important;
   color: #fff !important;
-  background: var(--brand-primary, #2f6bff) !important;
+  background: var(--brand-primary, #0a63d1) !important;
   box-shadow: 0 0 0 2px #101b3a !important;
   direction: ltr; unicode-bidi: isolate; /* «99+» لا «+99» في الصفحة العربية */
   z-index: 1;
@@ -471,10 +471,10 @@ nav.tabs.collapsed button[data-view] .nav-badge.is-muted { background: #5b6b8c !
 .table-scroll thead th.sticky-col { z-index: 6; }
 
 /* الصناديق الأربعة في المحاسبة/الحقائب: لون مميز لكل صندوق */
-.card .v.navy { color: var(--brand-primary, #2f6bff); }
+.card .v.navy { color: var(--brand-primary, #0a63d1); }
 .card .v.purple { color: #8b5cf6; }
 .acc-box-card { border-top: 3px solid transparent; }
-.acc-box-card.acc-box-vault { border-top-color: var(--brand-secondary, #6d5efc); }
+.acc-box-card.acc-box-vault { border-top-color: var(--brand-secondary, #0a63d1); }
 .acc-box-card.acc-box-bank { border-top-color: #0f9f8a; }
-.acc-box-card.acc-box-network { border-top-color: var(--brand-primary, #2f6bff); }
+.acc-box-card.acc-box-network { border-top-color: var(--brand-primary, #0a63d1); }
 .acc-box-card.acc-box-network2 { border-top-color: #8b5cf6; }
