@@ -178,3 +178,12 @@ test('home page links every product to its own page', async () => {
     assert.deepEqual(hrefs, ['hospital', 'training', 'erp', 'water', 'iptv']);
   } finally { await close(); }
 });
+
+test('IPTV offers a free APK download on the home page and its own page', async () => {
+  for (const path of ['/', '/iptv']) {
+    const { page, close } = await openPage({ path: path.slice(1) });
+    const href = await page.locator('a.dl').first().getAttribute('href');
+    assert.match(href, /trova-iptv\/releases\/latest\/download\/.+\.apk$/);
+    await close();
+  }
+});

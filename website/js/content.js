@@ -11,7 +11,7 @@ export const UI = {
     heroTitleA: 'Software that', heroTitleB: 'runs your organization', heroTitleC: 'from day one',
     heroLead: 'Hospitals, training centers, multi-branch companies and entertainment screens, anywhere in the world — each gets a system built for it, on web, mobile, desktop and TV.',
     ctaExplore: 'Explore products', ctaTalk: 'Talk to us', scrollHint: 'Scroll to products', prevProduct: 'Previous product', nextProduct: 'Next product',
-    productsH: 'Pick the world that fits you', discover: 'Discover', demoFor: 'Request a demo',
+    productsH: 'Pick the world that fits you', discover: 'Discover', demoFor: 'Request a demo', dlFree: 'Free download (APK)', dlNote: 'Free for everyone · Android 5+ · allow install from this source when asked',
     whyH: 'Why Trova org?',
     reelKicker: 'See it in action', reelH: 'Built for the people who run the place.', reelLead: 'Teams plan, decide and move faster when every number is in one place.', pause: 'Pause video', play: 'Play video',
     peopleKicker: 'In real life', peopleH: 'Real teams. Real work.', peopleLead: 'Doctors, trainers, finance teams and families use Trova every day. Hover or tap a story.', open: 'See product',
@@ -34,7 +34,7 @@ export const UI = {
     heroTitleA: 'برمجيات', heroTitleB: 'تشغّل مؤسستك', heroTitleC: 'من أول يوم',
     heroLead: 'مستشفيات، مراكز تدريب، شركات بفروع، وشاشات ترفيه: لكل واحد منهم نظام متصمم له، شغال على الويب والموبايل وسطح المكتب والتلفزيون.',
     ctaExplore: 'اكتشف المنتجات', ctaTalk: 'كلّمنا', scrollHint: 'انزل للمنتجات', prevProduct: 'المنتج السابق', nextProduct: 'المنتج التالي',
-    productsH: 'اختار العالم اللي يناسبك', discover: 'اكتشف', demoFor: 'اطلب عرض',
+    productsH: 'اختار العالم اللي يناسبك', discover: 'اكتشف', demoFor: 'اطلب عرض', dlFree: 'تحميل مجاني (APK)', dlNote: 'مجاني للجميع · أندرويد · اسمح بالتثبيت من هذا المصدر لما يسألك',
     whyH: 'ليه Trova org؟',
     reelKicker: 'شوفه وهو شغال', reelH: 'متصمم للناس اللي بتدير المكان.', reelLead: 'الفرق بتخطط وتقرر وتتحرك أسرع لما كل الأرقام تبقى في مكان واحد.', pause: 'إيقاف الفيديو', play: 'تشغيل الفيديو',
     peopleKicker: 'في الواقع', peopleH: 'فرق حقيقية. شغل حقيقي.', peopleLead: 'أطباء ومدربين وفرق حسابات وعائلات بيستخدموا Trova كل يوم. مرّر أو اضغط على أي قصة.', open: 'شوف المنتج',
@@ -134,7 +134,7 @@ export const PRODUCTS = [
     },
   },
   {
-    id: 'iptv', slug: 'iptv', stage: 'assets/stage/iptv.webp', photo: 'assets/people/iptv.webp', alt: { en: 'A family relaxing together on the sofa', ar: 'عائلة قاعدة سوا على الكنبة' }, device: 'tv',
+    id: 'iptv', slug: 'iptv', download: 'https://github.com/tomasramsis43-afk/trova-iptv/releases/latest/download/Trova-IPTV.apk', stage: 'assets/stage/iptv.webp', photo: 'assets/people/iptv.webp', alt: { en: 'A family relaxing together on the sofa', ar: 'عائلة قاعدة سوا على الكنبة' }, device: 'tv',
     color: { primary: '#B7A6EE', secondary: '#F5B69E', ink: '#6B47B0' },
     en: {
       live: 'Live · on every screen at home',

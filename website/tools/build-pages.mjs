@@ -67,7 +67,7 @@ ${nav}
         <h1 class="reveal"><bdi ${T(`p.${p.id}.name`)}</bdi><span class="tl" ${T(`p.${p.id}.tagline`)}</span></h1>
         <p class="lead reveal" ${T(`p.${p.id}.desc`)}</p>
         <div class="chips reveal">${p.en.platforms.map((_, i) => `<span><bdi ${T(`p.${p.id}.platforms.${i}`)}</bdi></span>`).join('')}</div>
-        <div class="ctas reveal"><a class="btn" href="#contact" ${I('demoFor')}</a><a class="btn ghost" href="#modules"><span ${I('modulesH')}</span></a></div>
+        <div class="ctas reveal">${p.download ? `<a class="btn dl" href="${p.download}" rel="noopener" download><span ${I('dlFree')}</span></a>` : ''}<a class="btn${p.download ? ' ghost' : ''}" href="#contact" ${I('demoFor')}</a><a class="btn ghost" href="#modules"><span ${I('modulesH')}</span></a></div>
       </div>
       <div class="stage reveal" data-device="${p.device}">
         <div class="frame"><img src="${p.stage}" alt="" decoding="async"></div>

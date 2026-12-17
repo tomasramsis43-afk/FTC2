@@ -63,7 +63,7 @@ export function renderStructure(doc) {
           <h2 id="h-${p.id}" class="reveal"><bdi data-t="p.${p.id}.name"></bdi><span class="tl" data-t="p.${p.id}.tagline"></span></h2>
           <p class="lead reveal" data-t="p.${p.id}.desc"></p>
           <div class="chips reveal">${p.en.platforms.map((_, i) => `<span><bdi data-t="p.${p.id}.platforms.${i}"></bdi></span>`).join('')}</div>
-          <div class="ctas reveal"><a class="btn" href="${p.slug}"><span data-i18n="fullPage"></span> <span class="arr" aria-hidden="true">→</span></a><a class="btn ghost" href="#contact" data-pick="${p.id}"><span data-i18n="demoFor"></span></a></div>
+          <div class="ctas reveal">${p.download ? `<a class="btn dl" href="${p.download}" rel="noopener" download><span data-i18n="dlFree"></span></a>` : ''}<a class="btn${p.download ? ' ghost' : ''}" href="${p.slug}"><span data-i18n="fullPage"></span> <span class="arr" aria-hidden="true">→</span></a><a class="btn ghost" href="#contact" data-pick="${p.id}"><span data-i18n="demoFor"></span></a></div>
         </div>
         <div class="stage reveal" data-device="${p.device}">
           <div class="frame"><img src="${p.stage}" alt="" loading="lazy" decoding="async"></div>
