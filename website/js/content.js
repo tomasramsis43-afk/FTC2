@@ -94,7 +94,7 @@ export const PRODUCTS = [
     },
   },
   {
-    id: 'erp', slug: 'erp', trial: 'https://erp-web-r2xv.onrender.com/signup', stage: 'assets/stage/erp.webp', photo: 'assets/people/erp.webp', alt: { en: 'A team reviewing numbers together on laptops', ar: 'فريق بيراجع الأرقام سوا على اللابتوب' }, device: 'phone',
+    id: 'erp', slug: 'erp', trial: 'https://trova-erp.vercel.app/signup', stage: 'assets/stage/erp.webp', photo: 'assets/people/erp.webp', alt: { en: 'A team reviewing numbers together on laptops', ar: 'فريق بيراجع الأرقام سوا على اللابتوب' }, device: 'phone',
     color: { primary: '#7F8CE8', secondary: '#F5B69E', ink: '#3B3A98' },
     en: {
       live: 'Live · stock across every branch',
