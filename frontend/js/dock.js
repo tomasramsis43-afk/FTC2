@@ -69,6 +69,26 @@
       wrap.appendChild(moreBtn);
       inner.appendChild(wrap);
     }
+    // أدوات سريعة من القائمة القديمة (الإعدادات، المظهر): أيقونات فقط بعد فاصل
+    var utils = Array.prototype.slice.call(nav.querySelectorAll('.nav-dock .nav-dock-btn'));
+    if(utils.length){
+      var sep = document.createElement('span');
+      sep.className = 'fdock-sep';
+      sep.setAttribute('aria-hidden', 'true');
+      inner.appendChild(sep);
+      utils.forEach(function(src){
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'fdock-btn fdock-util';
+        var t = src.getAttribute('title') || src.getAttribute('aria-label') || '';
+        b.title = t;
+        b.setAttribute('aria-label', t);
+        if(src.dataset.view) b.dataset.target = src.dataset.view;
+        b.appendChild(iconOf(src));
+        b.addEventListener('click', function(){ closePop(); src.click(); });
+        inner.appendChild(b);
+      });
+    }
     dock.appendChild(inner);
     document.body.appendChild(dock);
     document.addEventListener('click', function(e){ if(pop && !pop.hidden && !e.target.closest('.fdock-slot')) closePop(); });
@@ -78,7 +98,9 @@
 
   function sync(){
     if(!dock) return;
-    var visible = nav.getClientRects().length > 0 && getComputedStyle(nav).visibility !== "hidden";
+    var wrap = document.getElementById('app-wrap');
+    var appShown = !wrap || getComputedStyle(wrap).display !== 'none';
+    var visible = appShown && !window.matchMedia('(max-width: 900px)').matches;
     dock.hidden = !visible;
     document.body.classList.toggle('has-fdock', visible);
     var active = nav.querySelector('button[data-view].active');
@@ -94,7 +116,8 @@
     nav = document.querySelector('nav.tabs');
     if(!nav || !build()) return;
     new MutationObserver(sync).observe(nav, { attributes: true, subtree: true, attributeFilter: ['class'] });
-    if(window.IntersectionObserver) new IntersectionObserver(sync).observe(nav);
+    var wrapEl = document.getElementById('app-wrap');
+    if(wrapEl) new MutationObserver(sync).observe(wrapEl, { attributes: true, attributeFilter: ['style', 'class'] });
     window.addEventListener('resize', sync);
     sync();
   }
