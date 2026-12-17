@@ -402,7 +402,13 @@ body.dark-theme .login-logo-panel img.trova-mark { content: url('assets/img/trov
 /* ───────────────────────────── 7) Floating bottom dock (Trova Hospital shell) ───────────────────────────── */
 .fdock { position: fixed; inset-inline: 0; bottom: 14px; z-index: 900; display: none; justify-content: center; pointer-events: none; }
 .fdock[hidden] { display: none !important; }
-@media (min-width: 901px) { .fdock:not([hidden]) { display: flex; } body.has-fdock { padding-bottom: 96px; } }
+@media not all and (max-width: 900px) {
+  .fdock:not([hidden]) { display: flex; }
+  /* الشريط السفلي القديم يحل محله الدوك العائم على الكمبيوتر (الأزرار تفضل في الصفحة والدوك يضغط عليها) */
+  body.has-fdock nav.tabs { display: none !important; }
+}
+.fdock-sep { width: 1px; align-self: stretch; margin: 8px 4px; background: var(--border); flex: none; }
+.fdock-util { min-width: 44px; }
 .fdock-inner {
   pointer-events: auto; display: flex; align-items: center; gap: 4px; padding: 6px; max-width: calc(100vw - 24px);
   border-radius: var(--dock-radius); background: var(--glass-strong); border: 1px solid var(--glass-line);
