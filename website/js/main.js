@@ -4,6 +4,7 @@ import { renderStructure, applyLang } from './render.js';
 import { initContact, updateContactLinks } from './contact.js';
 import { initMotion } from './motion.js';
 import { initHero } from './hero.js';
+import { initFlow } from './flow.js';
 
 const doc = document, win = window;
 const reduced = win.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -18,11 +19,13 @@ const setLang = (l) => {
   updateContactLinks(doc, CONFIG, lang);
   try { win.localStorage.setItem('trova-lang', lang); } catch { /* private mode */ }
   win.ScrollTrigger?.refresh();
+  flow.refresh();
 };
 
 renderStructure(doc);
 
 const hero = initHero(doc, win, { reduced });
+const flow = initFlow(doc, win, { reduced });
 setLang(lang);
 initContact(doc, win, CONFIG, () => lang);
 doc.getElementById('lang').addEventListener('click', () => setLang(lang === 'en' ? 'ar' : 'en'));

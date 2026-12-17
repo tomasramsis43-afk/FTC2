@@ -1,7 +1,8 @@
 import { mockupSVG, iconSVG } from './mockups.js';
-import { UI, PRODUCTS, STATS, WHY, MARQUEE, STEPS, FAQ } from './content.js';
+import { UI, PRODUCTS, STATS, WHY, MARQUEE, STEPS, FAQ, HERO } from './content.js';
 import { DETAILS } from './details.js';
 
+const obj = (id) => HERO.find((h) => h.id === id);
 const vars = (p) => `--p:${p.color.primary};--s:${p.color.secondary};--pi:${p.color.ink}`;
 
 // Resolve a data-t path like "p.erp.features.2" or "w.1.0" to text for a language.
@@ -46,6 +47,7 @@ export function renderStructure(doc) {
     <div class="product-card reveal" style="${vars(p)}">
       <a href="${p.slug}">
         <span class="shine"></span>
+        <span class="pc-obj" style="--c1:${obj(p.id).c1}"><img src="${obj(p.id).img}" alt="" loading="lazy" decoding="async"></span>
         <span class="ic">${iconSVG(p.id)}</span>
         <small data-t="p.${p.id}.kicker"></small>
         <h3><bdi data-t="p.${p.id}.name"></bdi></h3>
@@ -68,6 +70,7 @@ export function renderStructure(doc) {
           <div class="frame"><img src="${p.stage}" alt="" loading="lazy" decoding="async"></div>
           <span class="live"><i aria-hidden="true"></i><span data-t="p.${p.id}.live"></span></span>
           <div class="shot" data-shot="${p.id}"></div>
+          <span class="obj" style="--c1:${obj(p.id).c1}" aria-hidden="true"><img src="${obj(p.id).img}" alt="" loading="lazy" decoding="async"></span>
         </div>
       </div>
       <div class="wrap"><ul class="bento">${p.en.features.map((_, i) => `<li class="reveal"><span class="n">${CHECK}</span><span data-t="p.${p.id}.features.${i}"></span></li>`).join('')}</ul></div>
