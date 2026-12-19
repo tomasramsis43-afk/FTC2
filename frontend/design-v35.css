@@ -52,6 +52,8 @@ body:not(.dark-theme) {
   --surface: #ffffff;
   --surface-solid: #ffffff;
   --surface-alt: #f2f5fc;
+  --badge-bg: #e6eaf4;
+  --badge-fg: #0d1b3e;
   --bg-soft: #fafbff;
   --border: #e6eaf4;
   --border-strong: #d5dcec;
@@ -116,6 +118,8 @@ body.dark-theme {
   --surface: #101a33;
   --surface-solid: #0f1930;
   --surface-alt: #16213e;
+  --badge-bg: #22304f;
+  --badge-fg: #eaf0ff;
   --bg-soft: #0b1428;
   --border: #22304f;
   --border-strong: #33456b;
