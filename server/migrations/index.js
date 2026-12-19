@@ -112,6 +112,29 @@ const MIGRATIONS = [
       await c.query('CREATE INDEX IF NOT EXISTS idx_app_backups_created_at ON app_backups(created_at DESC, id DESC)');
     },
   },
+  {
+    id: '2026-12-19-scaling-readiness-indexes',
+    safe: true,
+    title: 'فهارس جاهزية التوسّع: مركّبات الاستقبال والترقيم، فهرس تنظيف المرفوضات، وإزالة الفهارس المكررة',
+    up: async (c) => {
+      // (أ) client_records: (origin, created_by) القديم كان يخدم الفلترة فقط؛ إضافة id تجعله
+      // يخدم ORDER BY id ASC مع الترقيم بلا فرز. الفهرس الجديد يُنشأ في schema.sql أيضاً،
+      // وهذا الترحيل يزيل القديم من القواعد القائمة ويعيد إنشاء الجديد (آمن/idempotent).
+      await c.query('DROP INDEX IF EXISTS idx_client_records_origin_created_by');
+      await c.query('CREATE INDEX IF NOT EXISTS idx_client_records_origin_created_by_id ON client_records(origin, created_by, id)');
+      // (ب) تنظيف السجلات المرفوضة يومياً: DELETE ... WHERE status='rejected' AND rejected_at < ...
+      // كان يمسح الجدول كاملاً؛ فهرس جزئي صغير يحدد الصفوف المؤهلة فقط.
+      await c.query("CREATE INDEX IF NOT EXISTS idx_client_records_rejected_at ON client_records(rejected_at) WHERE status = 'rejected'");
+      // (ج) رؤية الأدوار غير الإدارية على client_records: WHERE status='confirmed' ORDER BY id.
+      await c.query('CREATE INDEX IF NOT EXISTS idx_client_records_status_id ON client_records(status, id)');
+      // (د) collection_records: (origin, status) مكرر كبادئة لـ idx_collection_records_pending_sort
+      // (origin, status, updated_at DESC) ⇒ حذف الفهرس الزائد بلا فقدان أي تغطية.
+      await c.query('DROP INDEX IF EXISTS idx_collection_records_origin_status');
+      // (هـ) رؤية الاستقبال للتصنيفات: WHERE collection=$1 AND origin='reception' AND created_by=$2
+      // ORDER BY id — فهرس مركّب يخدم الشرطين والترتيب مباشرةً.
+      await c.query('CREATE INDEX IF NOT EXISTS idx_collection_records_visibility ON collection_records(collection, origin, created_by, id)');
+    },
+  },
 ];
 
 const LOCK_KEY = 7_310_922; // ثابت ولا يتغيّر أبداً (وإلا انقسم القفل بين النسخ)

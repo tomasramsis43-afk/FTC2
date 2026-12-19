@@ -10,6 +10,7 @@ const router = express.Router();
 const crypto = require('crypto');
 const authRepo = require('../repo/auth.repo');
 const webauthnRepo = require('../repo/webauthn.repo');
+const ephemeralRepo = require('../repo/ephemeral.repo');
 const { requireAuth, signToken, verifySecondFactor } = require('../auth');
 const { authLimiter } = require('../rate-limiters');
 const {
@@ -21,37 +22,23 @@ const {
 
 const RP_NAME = 'نظام إدارة مركز التدريب';
 
-// تخزين التحدّيات (challenges) مؤقتاً فى ذاكرة السيرفر أثناء مراسم التسجيل/الدخول فقط (صالحة
-// لدقيقتين). لا حاجة لجدول قاعدة بيانات لهذا الغرض القصير جداً، وتُنظَّف تلقائياً بمرور الوقت.
-const pendingChallenges = new Map(); // key -> { challenge, expiresAt }
-function storeChallenge(key, challenge) {
-  pendingChallenges.set(key, { challenge, expiresAt: Date.now() + 2 * 60 * 1000 });
+// تخزين التحدّيات (challenges) أثناء مراسم التسجيل/الدخول فقط (صالحة لدقيقتين).
+// كان في Map داخل نسخة واحدة، فأي register/login-options يصل لنسخة A ثم verify
+// يصل لنسخة B كان يفشل؛ الآن في جدول ephemeral_store المشترك مع استهلاك ذرّي
+// (خذ-واحذف) يمنع إعادة استخدام نفس التحدي ولو تزامن طلبان على نسختين.
+const CHALLENGE_TTL_MS = 2 * 60 * 1000;
+async function storeChallenge(key, challenge) {
+  await ephemeralRepo.set('webauthn:challenge:' + key, { challenge }, CHALLENGE_TTL_MS);
 }
-function takeChallenge(key) {
-  const entry = pendingChallenges.get(key);
-  pendingChallenges.delete(key);
-  if (!entry || entry.expiresAt < Date.now()) return null;
-  return entry.challenge;
+async function takeChallenge(key) {
+  const entry = await ephemeralRepo.take('webauthn:challenge:' + key);
+  return entry && typeof entry.challenge === 'string' ? entry.challenge : null;
 }
-setInterval(() => {
-  const now = Date.now();
-  for (const [key, entry] of pendingChallenges) {
-    if (entry.expiresAt < now) pendingChallenges.delete(key);
-  }
-}, 5 * 60 * 1000).unref();
 
-// جلسات "بانتظار الكود الثاني" بعد نجاح البصمة لحساب مفعّل عنده TOTP — بنفس نمط جلسات QR:
-// ذاكرة فقط، معرّف عشوائي 192-bit لا يمكن تخمينه، وعمر قصير 3 دقائق يُنظَّف دورياً.
-// الاستهلاك مرة واحدة: كل محاولة إدخال كود (صحيحة أو خاطئة) تحرق pendingId، فكل محاولة
-// جديدة تتطلب مسح بصمة جديد — وهذا بحد ذاته خنق طبيعي ضد تخمين الأكواد.
-const pendingSecondFactor = new Map(); // pendingId -> { username, expiresAt }
+// جلسات "بانتظار الكود الثاني" بعد نجاح البصمة لحساب مفعّل عنده TOTP — بنفس النمط
+// المشترك (ephemeral_store): معرّف عشوائي 192-bit وعمر 3 دقائق، والاستهلاك مرة واحدة
+// ذرّياً عبر take() فكل محاولة إدخال كود (صحيحة أو خاطئة) تحرق pendingId.
 const PENDING_2FA_TTL_MS = 3 * 60 * 1000;
-setInterval(() => {
-  const now = Date.now();
-  for (const [id, entry] of pendingSecondFactor) {
-    if (entry.expiresAt < now) pendingSecondFactor.delete(id);
-  }
-}, 60 * 1000).unref();
 
 // rpID (Relying Party ID) يجب أن يطابق تماماً الدومين الذي تُخدَّم منه الواجهة.
 // إصلاح أمني: لا نثق بـ Host/Origin من العميل مباشرةً. إذا حُدد PUBLIC_ORIGIN أو ALLOWED_RP_IDS
@@ -91,7 +78,7 @@ router.post('/api/auth/webauthn/register-options', requireAuth, async (req, res)
       // login-options أسفل)، لأن المتصفح يقدر يعرض للمستخدم بصماته المسجَّلة لهذا الموقع بنفسه.
       authenticatorSelection: { residentKey: 'required', userVerification: 'preferred', requireResidentKey: true },
     });
-    storeChallenge('register:' + req.user.username, options.challenge);
+    await storeChallenge('register:' + req.user.username, options.challenge);
     res.json(options);
   } catch (e) {
     console.error('تعذّر توليد خيارات تسجيل بصمة جديدة:', e);
@@ -102,7 +89,7 @@ router.post('/api/auth/webauthn/register-options', requireAuth, async (req, res)
 router.post('/api/auth/webauthn/register-verify', requireAuth, async (req, res) => {
   try {
     const { rpID, origin } = getRpIdAndOrigin(req);
-    const expectedChallenge = takeChallenge('register:' + req.user.username);
+    const expectedChallenge = await takeChallenge('register:' + req.user.username);
     if (!expectedChallenge) return res.status(400).json({ error: 'انتهت صلاحية طلب التسجيل، حاول من جديد' });
     const { nickname, ...credentialResponse } = req.body || {};
     const verification = await verifyRegistrationResponse({
@@ -171,7 +158,7 @@ router.post('/api/auth/webauthn/login-options', authLimiter, async (req, res) =>
       userVerification: 'preferred',
     });
     const requestId = crypto.randomBytes(16).toString('base64url');
-    storeChallenge('login:' + requestId, options.challenge);
+    await storeChallenge('login:' + requestId, options.challenge);
     res.json({ ...options, requestId });
   } catch (e) {
     console.error('تعذّر توليد خيارات الدخول بالبصمة:', e);
@@ -184,7 +171,7 @@ router.post('/api/auth/webauthn/login-verify', authLimiter, async (req, res) => 
     const { requestId, response } = req.body || {};
     if (!requestId || !response) return res.status(400).json({ error: 'بيانات ناقصة' });
     const { rpID, origin } = getRpIdAndOrigin(req);
-    const expectedChallenge = takeChallenge('login:' + requestId);
+    const expectedChallenge = await takeChallenge('login:' + requestId);
     if (!expectedChallenge) return res.status(400).json({ error: 'انتهت صلاحية محاولة الدخول، حاول من جديد' });
 
     // نتعرّف على صاحب الحساب من credential_id نفسه (الاستجابة لا تحمل اسم مستخدم إطلاقاً).
@@ -225,7 +212,7 @@ router.post('/api/auth/webauthn/login-verify', authLimiter, async (req, res) => 
       const second = await verifySecondFactor(user, { totpCode, backupCode });
       if (second.needed) {
         const pendingId = crypto.randomBytes(24).toString('base64url');
-        pendingSecondFactor.set(pendingId, { username: user.username, expiresAt: Date.now() + PENDING_2FA_TTL_MS });
+        await ephemeralRepo.set('webauthn:second-factor:' + pendingId, { username: user.username }, PENDING_2FA_TTL_MS);
         return res.json({ requires2FA: true, username: user.username, pendingId });
       }
       if (!second.ok) {
@@ -263,13 +250,11 @@ router.post('/api/auth/webauthn/login-2fa', authLimiter, async (req, res) => {
   try {
     const { pendingId, totpCode, backupCode } = req.body || {};
     if (!pendingId) return res.status(400).json({ error: 'بيانات ناقصة' });
-    const entry = pendingSecondFactor.get(pendingId);
-    if (!entry || entry.expiresAt < Date.now()) {
-      pendingSecondFactor.delete(pendingId);
+    // استهلاك ذرّي قبل أي تحقق: محاولة واحدة لكل مسح بصمة، حتى مع تزامن طلبين على نسختين.
+    const entry = await ephemeralRepo.take('webauthn:second-factor:' + pendingId);
+    if (!entry || typeof entry.username !== 'string') {
       return res.status(401).json({ error: 'انتهت صلاحية جلسة التحقق — امسح بصمتك من جديد' });
     }
-    // استهلاك فوري قبل أي تحقق: محاولة واحدة لكل مسح بصمة.
-    pendingSecondFactor.delete(pendingId);
 
     const user = await authRepo.findByUsername(entry.username);
     if (!user) return res.status(401).json({ error: 'الحساب غير موجود' });

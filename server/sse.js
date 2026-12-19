@@ -21,6 +21,10 @@
 const clients = new Map();
 let nextId = 1;
 
+// ناقل الأحداث بين النسخ (Redis Pub/Sub عند ضبط REDIS_URL؛ بلا Redis يبقى البث محلياً فقط)
+const eventBus = require('./event-bus');
+const RECORD_CHANGED_EVENT = 'sse:record-changed';
+
 // سقف الاتصالات المفتوحة في الوقت نفسه — قابل للضبط، والافتراضي متحفّظ
 // (الاستخدام الفعلي عشرات الاتصال لا مئات؛ 500 يبقى تحت أي حدّ استضافة معقول).
 const MAX_CLIENTS = Number(process.env.SSE_MAX_CLIENTS || 500);
@@ -85,13 +89,30 @@ function writeTo(id, c, chunk) {
 // بث حدث تغيير سجل لكل المستخدمين المتصلين حالياً (كل الأدوار)، ما عدا صاحب العملية نفسه
 // (actorUsername) لو مُرِّر — جهازه هو بالفعل حدّث حالته محلياً بنجاح طلبه هو، فلا داعي
 // لإشعاره بتغييره هو لنفسه.
-function broadcastRecordChanged({ collection, actorUsername } = {}) {
+function broadcastRecordChanged({ collection, actorUsername, fromRemote } = {}) {
   const payload = JSON.stringify({ collection: collection || null, ts: Date.now() });
   for (const [id, c] of clients) {
     if (actorUsername && c.user.username === actorUsername) continue;
     writeTo(id, c, `event: record-changed\ndata: ${payload}\n\n`);
   }
+  // الحدث المحلي اتّجه لعملاء هذه النسخة بالفعل؛ ننشره للنسخ الأخرى فقط.
+  // عند وصوله من نسخة أخرى (fromRemote) لا نعيد نشره حتى لا يدور بلا نهاية.
+  if (!fromRemote) {
+    eventBus.publish(RECORD_CHANGED_EVENT, {
+      collection: collection || null,
+      actorUsername: actorUsername || null,
+    }).catch((e) => console.error('تعذّر نشر حدث SSE عبر Redis:', e && e.message ? e.message : e));
+  }
 }
+
+// استقبال حدث تغيير صادر من نسخة أخرى وتوصيله لعملاء هذه النسخة المحليين
+eventBus.onRemote(RECORD_CHANGED_EVENT, (data) => {
+  broadcastRecordChanged({
+    collection: data && data.collection,
+    actorUsername: data && data.actorUsername,
+    fromRemote: true,
+  });
+});
 
 // نبضة حياة دورية لكل الاتصالات المفتوحة: تمنع أي وسيط شبكي (بما فى ذلك Render نفسها) من
 // اعتبار الاتصال خاملاً وقطعه بصمت بعد بضع دقائق بلا أي بيانات متبادلة عبره.
