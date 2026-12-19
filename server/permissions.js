@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { requireAuth, requireRole } = require('./auth');
 const roleRepo = require('./repo/role.repo');
+const eventBus = require('./event-bus');
 
 /* مشروع تقييد صلاحيات kv_store حسب الدور — تدريجي وليس دفعة واحدة، لأن أغلب
    المفاتيح مُحمَّلة فعلياً من كل الأدوار عبر مسارات كود مشتركة (مثال: ملخص لوحة
@@ -39,6 +40,13 @@ async function loadRolePermissionsCache() {
   for (const row of rows) cache[row.role] = Array.isArray(row.views) ? row.views : [];
   ROLE_PERMISSIONS_CACHE = cache;
 }
+// عند تعديل الصلاحيات على نسخة أخرى من السيرفر، تُرسل إشعاراً عبر Redis Pub/Sub
+// فنعيد تحميل الكاش هنا فوراً بدل انتظار إعادة التحميل الدورية (server.js).
+eventBus.onRemote('permissions:changed', () => {
+  loadRolePermissionsCache().catch((e) => {
+    console.error('⚠️ تعذّر تحديث كاش صلاحيات الأدوار بعد إشعار نسخة أخرى:', e && e.message ? e.message : e);
+  });
+});
 const RESTRICTED_STAFF_VIEWS = ['settings', 'audit', 'accounting', 'ledger', 'budget'];
 function roleCanAccessView(role, view) {
   if (role === 'admin') return true;
@@ -87,6 +95,10 @@ router.put('/api/role-permissions', requireAuth, requireRole('admin'), async (re
       }))
     );
     await loadRolePermissionsCache();
+    // إبلاغ بقية نسخ السيرفر عبر Redis (إن كان مفعّلاً) لإعادة تحميل الكاش فوراً بدل
+    // بقاء النسخ الأخرى على الصلاحيات القديمة حتى إعادة التشغيل. النسخة الحالية حدّثت
+    // كاشها بالفعل أعلاه؛ ومع غياب Redis تُغطّى النسخ الأخرى بإعادة التحميل الدورية في server.js.
+    eventBus.publish('permissions:changed', {}).catch(() => {});
     res.json({ rolePermissions: toSave });
   } catch (e) {
     console.error(e);

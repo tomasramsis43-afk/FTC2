@@ -3,6 +3,7 @@ const bcrypt = require('bcryptjs');
 const otplib = require('otplib');
 const crypto = require('crypto');
 const userRepo = require('./repo/user.repo');
+const ephemeralRepo = require('./repo/ephemeral.repo');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) {
@@ -200,7 +201,6 @@ async function consumeBackupCode(storedJson, code) {
    - { needed: true }            الحساب مفعّل عنده TOTP ولم يُرسَل أي كود → الواجهة تعرض حقل الإدخال
    - { ok: true }                تحقق ناجح → يُصدَر التوكن في المستدعي
    - { ok: false }               كود خاطئ/منتهٍ → يُرفض الدخول */
-const _usedTotpCodes = new Map(); // userId:code -> expiry(ms)
 async function verifySecondFactor(user, body) {
   const { totpCode, backupCode } = body || {};
   if (!totpCode && !backupCode) return { needed: true };
@@ -211,11 +211,18 @@ async function verifySecondFactor(user, body) {
     verified = verifyTotpToken(totpCode, user.totp_secret);
     // منع إعادة استخدام نفس كود TOTP (replay) خلال نافذة صلاحيته: الكود المقبول مرة يُرفض بعدها.
     if (verified) {
-      const replayKey = user.id + ':' + String(totpCode).replace(/\s/g, '');
-      const now = Date.now();
-      for (const [k, exp] of _usedTotpCodes) if (exp < now) _usedTotpCodes.delete(k);
-      if (_usedTotpCodes.has(replayKey)) verified = false;
-      else _usedTotpCodes.set(replayKey, now + 120 * 1000);
+      // منع إعادة استخدام نفس كود TOTP (replay) خلال نافذة صلاحيته. كان Map في ذاكرة
+      // نسخة واحدة، فإعادة إرسال الكود نفسه لنسخة أخرى تمرّ؛ الآن إدراج ذرّي مشترك
+      // (INSERT ... ON CONFLICT WHERE expires_at <= now()) في ephemeral_store.
+      // أي خطأ في قاعدة البيانات يرفض الكود (fail-closed) بدل السماح بإعادة استخدامه.
+      const codeHash = crypto.createHash('sha256').update(String(totpCode).replace(/\s/g, '')).digest('hex');
+      try {
+        const fresh = await ephemeralRepo.putIfAbsent(`totp-used:${user.id}:${codeHash}`, true, 120 * 1000);
+        if (!fresh) verified = false;
+      } catch (e) {
+        console.error('تعذّر تسجيل كود TOTP المستخدم (سيُرفض الكود احترازياً):', e && e.message ? e.message : e);
+        verified = false;
+      }
     }
   }
   if (!verified && backupCode) {

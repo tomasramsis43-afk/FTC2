@@ -133,6 +133,10 @@ CREATE TABLE IF NOT EXISTS client_records (
 ALTER TABLE client_records ADD COLUMN IF NOT EXISTS origin TEXT NOT NULL DEFAULT 'general';
 ALTER TABLE client_records ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'confirmed';
 CREATE INDEX IF NOT EXISTS idx_client_records_origin_status ON client_records(origin, status);
+-- فهرس (status, id) لرؤية الأدوار غير الإدارية (clientRecordsVisibilitySql:
+-- WHERE status='confirmed' ORDER BY id ASC): بدون هذا الفهرس لا يغطي idx_client_records_origin_status
+-- (عموده القيادي origin) شرط status وحده فيضطر PostgreSQL لمسح الجدول كاملاً مع كل صفحة/عدّ.
+CREATE INDEX IF NOT EXISTS idx_client_records_status_id ON client_records(status, id);
 -- عزل كل مستخدم استقبال عن الآخر: created_by يُسجَّل مرة واحدة فقط عند إنشاء السجل ولا يتغيّر
 -- بعدها أبداً (بعكس updated_by الذي يتحدّث مع كل تعديل)، فيبقى دائماً هوية صاحب السجل الأصلي
 -- حتى لو حرّره الأدمن لاحقاً. للسجلات القديمة قبل هذا العمود نملأها افتراضياً من updated_by.
@@ -144,7 +148,14 @@ ALTER TABLE client_records ADD COLUMN IF NOT EXISTS created_by TEXT;
 -- AND created_by=$2): بدون هذا الفهرس، عمود created_by وحده غير مفهرس، فيضطر بوستجرس لفحص كل
 -- الصفوف التي origin='reception' (تتزايد مع الوقت) بحثاً عن مطابقة created_by بدل القفز مباشرة
 -- لسجلات هذا المستخدم فقط. مفيد خصوصاً مع نمو عدد العملاء وتعدد مستخدمي الاستقبال.
-CREATE INDEX IF NOT EXISTS idx_client_records_origin_created_by ON client_records(origin, created_by);
+-- فهرس مركّب (origin, created_by, id): تسريع استعلامات الاستقبال (clientRecordsVisibilitySql:
+-- WHERE origin='reception' AND created_by=$2 مع ORDER BY id ASC للترقيم) — العمود id الأخير
+-- يجعل الفهرس نفسه مرتّباً بترتيب الصفحات فلا يحتاج PostgreSQL فرزاً منفصلاً لكل صفحة.
+-- استبدل الفهرس القديم (origin, created_by) الذي حُذف في migration 2026-12-19-scaling-readiness-indexes.
+CREATE INDEX IF NOT EXISTS idx_client_records_origin_created_by_id ON client_records(origin, created_by, id);
+-- فهرس جزئي صغير لتنظيف السجلات المرفوضة دورياً (WHERE status='rejected' AND rejected_at < ...):
+-- بدونه كان الحذف اليومي يمسح الجدول كاملاً بلا داعٍ.
+CREATE INDEX IF NOT EXISTS idx_client_records_rejected_at ON client_records(rejected_at) WHERE status = 'rejected';
 -- رقم الهوية بنص صريح (غير مشفّر) لغرض واحد فقط: كشف التكرار عبر كل مستخدمي النظام (بما فيهم
 -- الاستقبال المعزول عادةً عن رؤية باقي البيانات) قبل الحفظ، دون كشف أي بيانات أخرى عن العميل
 -- (الاسم/الهاتف/المبالغ...) تبقى بالكامل داخل enc المشفّر كما هي تماماً بلا أي تغيير.
@@ -194,9 +205,14 @@ ALTER TABLE collection_records ADD COLUMN IF NOT EXISTS created_by TEXT;
 -- تعبئة created_by من updated_by للسجلات القديمة كانت عبارة عن UPDATE على الجدول كله
 -- يتكرّر في كل إقلاع (مسح كامل + كتابة جديدة لصفوف جديدة/ميتة إن طابق أي صف). رُفعت
 -- إلى Migration تُنفَّذ مرّة واحدة فقط (2026-01-04-backfill-created-by).
-CREATE INDEX IF NOT EXISTS idx_collection_records_origin_status ON collection_records(origin, status);
+-- (origin, status) كان مكرراً كبادئة للفهرس المركّب idx_collection_records_pending_sort
+-- (origin, status, updated_at DESC) ⇒ كتابة زائدة على كل سجل بلا أي استعلام يستفيد به.
+-- حُذف عبر migration 2026-12-19-scaling-readiness-indexes.
+-- فهرس رؤية الاستقبال للتصنيفات: WHERE collection=$1 AND origin='reception' AND created_by=$2
+-- ORDER BY id ASC — يخدم الفلترة والترقيم معاً بلا فرز إضافي.
+CREATE INDEX IF NOT EXISTS idx_collection_records_visibility ON collection_records(collection, origin, created_by, id);
 -- نفس فهرس created_by المضاف لـ client_records أعلاه وبنفس السبب: يسرّع فلترة عزل الاستقبال
--- (WHERE collection=X AND origin='reception' AND created_by=$2) فى recordsVisibilitySql.
+-- (وكذلك تقرير recordsVersions الذي يفلتر origin/created_by عبر كل التصنيفات بلا شرط collection).
 CREATE INDEX IF NOT EXISTS idx_collection_records_origin_created_by ON collection_records(origin, created_by);
 -- نفس فكرت client_records: request_id يمنع الإدراج المزدوج عند إعادة إرسال نفس طلب المزامنة.
 ALTER TABLE collection_records ADD COLUMN IF NOT EXISTS request_id TEXT;
@@ -364,3 +380,34 @@ CREATE TABLE IF NOT EXISTS license_activity (
 );
 CREATE INDEX IF NOT EXISTS idx_license_activity_client_id ON license_activity(client_id);
 CREATE INDEX IF NOT EXISTS idx_license_activity_created_at ON license_activity(created_at DESC);
+
+-- ============================================================
+-- حالة مؤقتة مشتركة بين نسخ السيرفر (بدل الخرائط في ذاكرة نسخة واحدة)
+-- ============================================================
+
+-- مخزن مؤقت عام صغير العمر: تحديات WebAuthn، جلسات انتظار العامل الثاني بعد البصمة،
+-- وأكواد TOTP المستهلكة (لمنع إعادة استخدامها عبر أي نسخة). كل صف له انتهاء صلاحية
+-- ويُستهلك ذرّياً عبر SQL، ويُنظَّف دورياً في server.js.
+CREATE TABLE IF NOT EXISTS ephemeral_store (
+  key        TEXT PRIMARY KEY,
+  value      JSONB NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ephemeral_store_expires_at ON ephemeral_store(expires_at);
+
+-- جلسات الدخول بمسح الكود (QR): كانت Map في ذاكرة نسخة واحدة فتفشل إذا وزّع
+-- موازن التحميل create/status/approve على نسخ مختلفة. كل جلسة عمرها 3 دقائق
+-- وتُستهلَك مرة واحدة فقط (consumed_at) ولا يُخزَّن فيها توكن JWT إطلاقاً.
+CREATE TABLE IF NOT EXISTS qr_login_sessions (
+  id               TEXT PRIMARY KEY,
+  status           TEXT NOT NULL DEFAULT 'pending', -- pending | approved | rejected
+  requester_ip     TEXT,
+  requester_device TEXT,
+  username         TEXT,
+  role             TEXT,
+  user_json        JSONB,
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at       TIMESTAMPTZ NOT NULL,
+  consumed_at      TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_qr_login_sessions_expires_at ON qr_login_sessions(expires_at);

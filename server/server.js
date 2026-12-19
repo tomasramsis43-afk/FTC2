@@ -5,9 +5,12 @@ const cors = require('cors');
 const helmet = require('helmet');
 const path = require('path');
 const https = require('https'); // مطلوب لراوت /gsheet-csv (بروكسي جلب شيتات جوجل) — كان ناقصاً فيسبب ReferenceError عند كل محاولة جلب
-const { pool, ensureSchema } = require('./db');
+const { pool, ensureSchema, tryWithLock } = require('./db');
+const redis = require('./redis');
 const recordsRepo = require('./repo/records.repo');
 const authRepo = require('./repo/auth.repo');
+const ephemeralRepo = require('./repo/ephemeral.repo');
+const qrLoginRepo = require('./repo/qrLogin.repo');
 const syncService = require('./services/sync');
 const { centralErrorHandler } = require('./errors');
 const { requireAuth } = require('./auth');
@@ -25,6 +28,16 @@ const { router: permissionsRouter } = require('./permissions');
 const { router: recordsRouter } = require('./routes/records');
 const arkkanRouter = require('./routes/arkkan');
 const { conflictLogger, routeContext, startEgressReport } = require('./metrics');
+
+// مفاتيح أقفال PostgreSQL للمهام الدورية (ثوابت لا تتغيّر، ومختلفة عن أقفال schema/migrations/records)
+const JOB_LOCKS = {
+  startupSync: 7_310_931,
+  integrity: 7_310_932,
+  loginHistory: 7_310_933,
+  magicLinks: 7_310_934,
+  rejectedRecords: 7_310_935,
+  ephemeral: 7_310_936,
+};
 
 const app = express();
 // Render (وأغلب منصّات الاستضافة السحابية) تعمل خلف reverse proxy، فبدون هذا
@@ -296,10 +309,23 @@ ensureSchema()
       if (res.failed.length) console.error('⚠️  بعض الترحيلات الآمنة فشلت (استمر التشغيل على البنية الحالية):', res.failed.map(f => f.id).join(', '));
     } catch (e) { console.error('⚠️  تعذّر تشغيل الترحيلات (استمر التشغيل على البنية الحالية):', e.message); }
 
+    // Redis اختياري تماماً: عند ضبط REDIS_URL نبدأ الاتصال في الخلفية (لا يُعطّل الإقلاع
+    // لو Redis متأخر/معطّل) لمشاركة عدّادات rate limiting وأحداث SSE وإبطال كاش الصلاحيات.
+    redis.start();
+
     try {
       await loadRolePermissionsCache();
       console.log('✅ تم تحميل صلاحيات الأدوار (role_permissions)');
     } catch (e) { console.error('❌ تعذّر تحميل صلاحيات الأدوار — سيُعتمد وضع الحظر الاحترازي حتى إعادة المحاولة التالية:', e.message); }
+
+    // تحديث دوري لكاش الصلاحيات (كل 60 ثانية): يضمن تقارب النسخ حتى لو تعطّل Redis
+    // لحظة تعديل الصلاحيات، فيسري تغيير الصلاحيات على كل النسخ خلال دقيقة كحد أقصى.
+    const permissionsRefreshTimer = setInterval(async () => {
+      try { await loadRolePermissionsCache(); } catch (e) {
+        console.error('⚠️ تعذّر تحديث كاش صلاحيات الأدوار دورياً:', e && e.message ? e.message : e);
+      }
+    }, 60 * 1000);
+    permissionsRefreshTimer.unref();
 
     // فحص سلامة فهرس العملاء عند الإقلاع — **قراءة فقط** (بلا إعادة كتابة كاملة):
     // كان يعيد بناء clients_rows بالكامل عند كل إقلاع من الكتلة التراثية الجمودة
@@ -307,18 +333,32 @@ ensureSchema()
     // كان يمسح فهرس كل العملاء المضافين بعد الترحيل. الآن: فحص بعدّاد + تصحيح
     // الصفوف اليتيمة فقط (آمنة لأنها غير موجودة في المصدر)، والتهيئة الأولية من
     // الكتلة التراثية تتم مرة واحدة فقط عند فراغ الفهرس. التفاصيل في services/sync.js.
-    await syncService.startupCheckAndSync();
+    // قفل على مستوى PostgreSQL: عند إقلاع نسختين معاً يشغّل الفحص نسخة واحدة فقط.
+    const startupSync = await tryWithLock(JOB_LOCKS.startupSync, async () => {
+      await syncService.startupCheckAndSync();
+    });
+    if (!startupSync.acquired) {
+      console.log('ℹ️ فحص سلامة فهرس العملاء يعمل بالفعل على نسخة أخرى — تخطّي هذه النسخة.');
+    }
 
     // فحص دوري رخيص لسلامة فهرس العملاء (استعلام واحد) — يلتقط الصفوف اليتيمة فقط.
     // كل 6 ساعات: يكفي لأن اليتيم لا يظهر إلا بعد حذف عميل، والفحص التالي يلتقطه.
-    setInterval(() => syncService.periodicIntegrityCheck(), 6 * 60 * 60 * 1000);
+    async function runPeriodicIntegrityCheck() {
+      try {
+        await tryWithLock(JOB_LOCKS.integrity, () => syncService.periodicIntegrityCheck());
+      } catch (e) {
+        console.error('تعذّر فحص سلامة فهرس العملاء الدوري:', e && e.message ? e.message : e);
+      }
+    }
+    runPeriodicIntegrityCheck();
+    setInterval(runPeriodicIntegrityCheck, 6 * 60 * 60 * 1000);
 
     // تنظيف دوري لجدول login_history: نحتفظ بآخر 90 يوماً فقط حتى لا يكبر الجدول للأبد.
     async function cleanLoginHistory() {
       try {
-        const n = await authRepo.cleanLoginHistory();
-        if (n > 0) console.log(`🧹 حُذف ${n} سجل قديم من login_history`);
-      } catch (e) { console.error('تعذّر تنظيف login_history:', e.message); }
+        const out = await tryWithLock(JOB_LOCKS.loginHistory, () => authRepo.cleanLoginHistory());
+        if (out.acquired && out.value > 0) console.log(`🧹 حُذف ${out.value} سجل قديم من login_history`);
+      } catch (e) { console.error('تعذّر تنظيف login_history:', e && e.message ? e.message : e); }
     }
     cleanLoginHistory();
     setInterval(cleanLoginHistory, 24 * 60 * 60 * 1000); // كل 24 ساعة
@@ -327,9 +367,9 @@ ensureSchema()
     // بعد أسبوع — بدون هذا التنظيف كان الجدول ينمو للأبد (كل رابط مطلوب = صف دائم).
     async function cleanMagicLinkTokens() {
       try {
-        const n = await authRepo.cleanMagicLinkTokens();
-        if (n > 0) console.log(`🧹 حُذف ${n} رابط دخول قديم من magic_link_tokens`);
-      } catch (e) { console.error('تعذّر تنظيف magic_link_tokens:', e.message); }
+        const out = await tryWithLock(JOB_LOCKS.magicLinks, () => authRepo.cleanMagicLinkTokens());
+        if (out.acquired && out.value > 0) console.log(`🧹 حُذف ${out.value} رابط دخول قديم من magic_link_tokens`);
+      } catch (e) { console.error('تعذّر تنظيف magic_link_tokens:', e && e.message ? e.message : e); }
     }
     cleanMagicLinkTokens();
     setInterval(cleanMagicLinkTokens, 24 * 60 * 60 * 1000); // كل 24 ساعة
@@ -339,12 +379,29 @@ ensureSchema()
     // /api/client-records/:id/reject و clientRecordsVisibilitySql أعلاه فى نفس الملف).
     async function cleanRejectedClientRecords() {
       try {
-        const n = await recordsRepo.cleanRejectedClientRecords();
-        if (n > 0) console.log(`🧹 حُذف ${n} سجل عميل مرفوض تجاوز مهلة الـ15 يوماً`);
-      } catch (e) { console.error('تعذّر تنظيف سجلات العملاء المرفوضة:', e.message); }
+        const out = await tryWithLock(JOB_LOCKS.rejectedRecords, () => recordsRepo.cleanRejectedClientRecords());
+        if (out.acquired && out.value > 0) console.log(`🧹 حُذف ${out.value} سجل عميل مرفوض تجاوز مهلة الـ15 يوماً`);
+      } catch (e) { console.error('تعذّر تنظيف سجلات العملاء المرفوضة:', e && e.message ? e.message : e); }
     }
     cleanRejectedClientRecords();
     setInterval(cleanRejectedClientRecords, 24 * 60 * 60 * 1000); // كل 24 ساعة
+
+    // تنظيف الحالات المؤقتة المشتركة (تحديات WebAuthn/العامل الثاني/أكواد TOTP المستهلكة)
+    // وجلسات QR المنتهية/المستهلكة — جدولان صغيران بفهرسة expires_at، والتنظيف كل 10 دقائق.
+    async function cleanEphemeralState() {
+      try {
+        const out = await tryWithLock(JOB_LOCKS.ephemeral, async () => {
+          const eph = await ephemeralRepo.cleanup();
+          const qr = await qrLoginRepo.cleanup();
+          return { eph, qr };
+        });
+        if (out.acquired && (out.value.eph > 0 || out.value.qr > 0)) {
+          console.log(`🧹 حُذف ${out.value.eph} حالة مؤقتة و${out.value.qr} جلسة QR منتهية/مستهلكة`);
+        }
+      } catch (e) { console.error('تعذّر تنظيف الحالات المؤقتة:', e && e.message ? e.message : e); }
+    }
+    cleanEphemeralState();
+    setInterval(cleanEphemeralState, 10 * 60 * 1000);
 
     const server = app.listen(PORT, () => console.log(`✅ الخادم يعمل على المنفذ ${PORT}`));
 
@@ -355,6 +412,7 @@ ensureSchema()
     function shutdown(signal) {
       console.log(`⏳ استلام ${signal} — بدء الإغلاق السلس...`);
       server.close(async () => {
+        try { await redis.close(); } catch (e) { console.error('تعذّر إغلاق اتصال Redis:', e && e.message ? e.message : e); }
         try { await pool.end(); } catch (e) { console.error('تعذّر إغلاق pool قاعدة البيانات:', e); }
         console.log('✅ أُغلقت الاتصالات بنجاح.');
         process.exit(0);

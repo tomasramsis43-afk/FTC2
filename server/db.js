@@ -98,11 +98,42 @@ pool.on('error', (err) => {
   console.error('⚠️  خطأ غير متوقع في اتصال قاعدة البيانات (تمت معالجته دون إسقاط الخادم):', err.message);
 });
 
+// قفل تزامن (Advisory Lock) ثابت لكل النسخ حول تهيئة البنية: كانت عدة نسخ تقلع
+// معاً فتنفّذ schema.sql بالتوازي، وPostgreSQL قد يرمي خطأ سباق على CREATE ... IF NOT EXISTS
+// (مثل CREATE TABLE/EXTENSION المتزامن) فيفشل إقلاع إحدى النسخ. القفل يُسلسلها بلا تعطيل.
+const SCHEMA_LOCK_KEY = 7_310_921;
+
 async function ensureSchema() {
   const sql = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
-  await pool.query(sql);
+  const client = await pool.connect();
+  try {
+    await client.query('SELECT pg_advisory_lock($1)', [SCHEMA_LOCK_KEY]);
+    await client.query(sql);
+  } finally {
+    await client.query('SELECT pg_advisory_unlock($1)', [SCHEMA_LOCK_KEY]).catch(() => {});
+    client.release();
+  }
+}
+
+// قفل غير حاجز (pg_try_advisory_lock) لمهام الخلفية الدورية: عند تشغيل أكثر من نسخة
+// للسيرفر ينفّذ المهمة نسخة واحدة فقط في كل دورة (بلا انتظار)، والباقي يتخطاها. هذا يمنع
+// تكرار التنظيف/المزامنة بالتوازي على نفس الصفوف (تعارض/حمل زائد) دون تعطيل أي نسخة.
+// إن كانت المهمة تعمل بالفعل على نسخة أخرى نرجع { acquired: false } فوراً.
+async function tryWithLock(lockKey, fn) {
+  const client = await pool.connect();
+  let locked = false;
+  try {
+    const r = await client.query('SELECT pg_try_advisory_lock($1) AS ok', [lockKey]);
+    locked = !!(r.rows[0] && r.rows[0].ok);
+    if (!locked) return { acquired: false };
+    const value = await fn();
+    return { acquired: true, value };
+  } finally {
+    if (locked) await client.query('SELECT pg_advisory_unlock($1)', [lockKey]).catch(() => {});
+    client.release();
+  }
 }
 
 require('./metrics').wrapPoolQuery(pool); // قياس حجم نتائج الاستعلامات (لوج dbegress) — لا يغيّر النتائج
 
-module.exports = { pool, ensureSchema };
+module.exports = { pool, ensureSchema, tryWithLock };

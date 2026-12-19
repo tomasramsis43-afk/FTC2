@@ -11,16 +11,43 @@ const read = (...p) => fs.readFileSync(path.join(__dirname, '..', '..', ...p), '
 
 test('QR: polling على جلسة pending لا يستهلكها (يرجع pending مراراً)', async () => {
   const express = require('express');
+  // نستبدل طبقة PostgreSQL بمخزن ذاكرة مؤقت داخل الاختبار (الاختبار بلا قاعدة بيانات)،
+  // مع الحفاظ على نفس عقد qrLogin.repo الذي تعتمده المسارات.
+  const qrRepo = require('../repo/qrLogin.repo');
+  const sessions = new Map();
+  qrRepo.createSession = async ({ id, expiresAt, requesterIp, requesterDevice }) => {
+    sessions.set(id, {
+      id, status: 'pending', username: null, role: null, user_json: null,
+      requester_ip: requesterIp || null, requester_device: requesterDevice || null,
+      created_at: new Date(), expires_at: expiresAt, consumed_at: null,
+    });
+  };
+  qrRepo.getById = async (id) => sessions.get(id) || null;
+  let claimCalls = 0;
+  qrRepo.claimApproved = async (id) => {
+    claimCalls++;
+    const s = sessions.get(id);
+    if (!s || s.status !== 'approved' || s.consumed_at || new Date(s.expires_at).getTime() <= Date.now()) return null;
+    s.consumed_at = new Date();
+    return { username: s.username, role: s.role, user_json: s.user_json };
+  };
+  qrRepo.getPendingInfo = async (id) => {
+    const s = sessions.get(id);
+    if (!s || s.status !== 'pending' || new Date(s.expires_at).getTime() <= Date.now()) return null;
+    return { requester_ip: s.requester_ip, requester_device: s.requester_device, created_at: s.created_at };
+  };
   const router = require('../routes/qr-login');
   const app = express(); app.use(express.json()); app.use(router);
   const srv = await new Promise(r => { const s = app.listen(0, () => r(s)); });
   try {
     const base = 'http://localhost:' + srv.address().port;
     const c = await (await fetch(base + '/api/auth/qr-login/create', { method: 'POST' })).json();
+    assert.ok(c.sessionId, 'يجب إنشاء جلسة QR');
     for (let i = 0; i < 3; i++) {
       const st = await (await fetch(base + '/api/auth/qr-login/status/' + c.sessionId)).json();
       assert.equal(st.status, 'pending');
     }
+    assert.equal(claimCalls, 0, 'polling جلسة pending لا ينفّذ claimApproved (بلا كتابة على قاعدة البيانات)');
   } finally { srv.close(); }
 });
 
