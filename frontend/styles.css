@@ -8784,3 +8784,7 @@ body.dark-theme .pro-avatar { color: var(--brand-primary-bright); }
   .de-toolbar .de-quick { order: 9; }
 }
 
+
+.gsheet-tab-btn .mono {
+  color: var(--badge-fg);
+}
